@@ -1,8 +1,12 @@
 import axios, { AxiosInstance } from 'axios';
+import { z } from 'zod';
 import {
   ThreadsConfig,
   ThreadsUser,
   ThreadsMedia,
+  SelectedThreadsUser,
+  SelectedThreadsMedia,
+  ThreadsPage,
   ThreadsInsights,
   ThreadsReplies,
   ThreadsConversation,
@@ -13,11 +17,66 @@ import {
   GetRepliesParams,
   ThreadsUserSchema,
   ThreadsMediaSchema,
+  SelectedThreadsUserSchema,
+  SelectedThreadsMediaSchema,
   ThreadsInsightsSchema,
   ThreadsRepliesSchema,
   ThreadsConversationSchema,
   CreateThreadResponseSchema,
 } from '../types/threads.js';
+
+const defaultMediaFields = [
+  'id',
+  'media_product_type',
+  'media_type',
+  'media_url',
+  'permalink',
+  'username',
+  'text',
+  'timestamp',
+  'shortcode',
+  'thumbnail_url',
+  'children',
+  'is_quote_post',
+];
+
+const threadsResponseSchema = z.object({
+  data: z.array(z.unknown()).nullish(),
+  paging: z.unknown().optional(),
+});
+
+const threadsPagingSchema = z
+  .object({
+    next: z.string().min(1).optional(),
+    cursors: z.object({ after: z.string().min(1).optional() }).optional(),
+  })
+  .optional();
+
+function getNextCursor(paging: z.infer<typeof threadsPagingSchema>): string | null {
+  // Graph can return an after cursor on the final page without a next link.
+  if (!paging?.next) return null;
+  if (paging.cursors?.after) return paging.cursors.after;
+
+  try {
+    return new URL(paging.next).searchParams.get('after') || null;
+  } catch {
+    return null;
+  }
+}
+
+function withSelectedFields<Shape extends z.ZodRawShape>(
+  schema: z.ZodObject<Shape>,
+  fields: string[]
+) {
+  const knownFields = schema.shape;
+  const requested = new Set(fields);
+  return schema.passthrough().transform((result) => {
+    for (const key of Object.keys(result)) {
+      if (!Object.hasOwn(knownFields, key) && !requested.has(key)) delete result[key];
+    }
+    return result;
+  });
+}
 
 export class ThreadsAPIError extends Error {
   constructor(
@@ -96,7 +155,9 @@ export class ThreadsClient {
   /**
    * Get the authenticated user's profile
    */
-  async getProfile(fields?: string[]): Promise<ThreadsUser> {
+  getProfile(fields?: undefined): Promise<ThreadsUser>;
+  getProfile(fields: string[] | undefined): Promise<SelectedThreadsUser>;
+  async getProfile(fields?: string[]): Promise<SelectedThreadsUser> {
     const defaultFields = [
       'id',
       'username',
@@ -112,64 +173,63 @@ export class ThreadsClient {
       },
     });
 
-    return ThreadsUserSchema.parse(response.data);
+    const schema = fields
+      ? withSelectedFields(SelectedThreadsUserSchema, fields)
+      : ThreadsUserSchema;
+    return schema.parse(response.data);
   }
 
   /**
    * Get user's threads (posts)
    */
-  async getThreads(params?: GetMediaParams): Promise<ThreadsMedia[]> {
-    const defaultFields = [
-      'id',
-      'media_product_type',
-      'media_type',
-      'media_url',
-      'permalink',
-      'username',
-      'text',
-      'timestamp',
-      'shortcode',
-      'thumbnail_url',
-      'children',
-      'is_quote_post',
-    ];
+  getThreads(params?: GetMediaParams & { fields?: undefined }): Promise<ThreadsMedia[]>;
+  getThreads(params: GetMediaParams | undefined): Promise<SelectedThreadsMedia[]>;
+  async getThreads(params?: GetMediaParams): Promise<SelectedThreadsMedia[]> {
+    const { data } = await this.readThreads(params);
+    return data;
+  }
 
-    const requestFields = params?.fields || defaultFields;
+  /**
+   * Get one page of posts and the cursor for the next page, if there is one.
+   */
+  getThreadsPage(
+    params?: GetMediaParams & { fields?: undefined }
+  ): Promise<ThreadsPage<ThreadsMedia>>;
+  getThreadsPage(params: GetMediaParams | undefined): Promise<ThreadsPage>;
+  async getThreadsPage(params?: GetMediaParams): Promise<ThreadsPage> {
+    const { data, paging } = await this.readThreads(params);
+    return {
+      data,
+      nextCursor: getNextCursor(threadsPagingSchema.parse(paging)),
+    };
+  }
+
+  protected async readThreads(params?: GetMediaParams) {
+    const requestFields = params?.fields || defaultMediaFields;
 
     const response = await this.client.get(`/${this.config.userId}/threads`, {
       params: {
         fields: requestFields.join(','),
         limit: params?.limit || 25,
+        ...(params?.after !== undefined && { after: params.after }),
       },
     });
 
-    if (!response.data.data) {
-      return [];
-    }
-
-    return response.data.data.map((item: unknown) => ThreadsMediaSchema.parse(item));
+    const { data, paging } = threadsResponseSchema.parse(response.data);
+    const fields = params?.fields;
+    const schema = fields
+      ? withSelectedFields(SelectedThreadsMediaSchema, fields)
+      : ThreadsMediaSchema;
+    return { data: schema.array().parse(data ?? []), paging };
   }
 
   /**
    * Get a specific thread by ID
    */
-  async getThread(threadId: string, fields?: string[]): Promise<ThreadsMedia> {
-    const defaultFields = [
-      'id',
-      'media_product_type',
-      'media_type',
-      'media_url',
-      'permalink',
-      'username',
-      'text',
-      'timestamp',
-      'shortcode',
-      'thumbnail_url',
-      'children',
-      'is_quote_post',
-    ];
-
-    const requestFields = fields || defaultFields;
+  getThread(threadId: string, fields?: undefined): Promise<ThreadsMedia>;
+  getThread(threadId: string, fields: string[] | undefined): Promise<SelectedThreadsMedia>;
+  async getThread(threadId: string, fields?: string[]): Promise<SelectedThreadsMedia> {
+    const requestFields = fields || defaultMediaFields;
 
     const response = await this.client.get(`/${threadId}`, {
       params: {
@@ -177,7 +237,10 @@ export class ThreadsClient {
       },
     });
 
-    return ThreadsMediaSchema.parse(response.data);
+    const schema = fields
+      ? withSelectedFields(SelectedThreadsMediaSchema, fields)
+      : ThreadsMediaSchema;
+    return schema.parse(response.data);
   }
 
   /**
@@ -319,8 +382,6 @@ export class ThreadsClient {
    */
   async validateToken(): Promise<boolean> {
     try {
-      // Request 'username' too: ThreadsUserSchema requires it, so validating with
-      // only 'id' makes Zod throw and rejects a valid token (manual-token mode).
       await this.getProfile(['id', 'username']);
       return true;
     } catch {

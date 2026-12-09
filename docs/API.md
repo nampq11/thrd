@@ -31,7 +31,7 @@ Get the authenticated user's Threads profile.
 {
   "name": "threads_get_profile",
   "arguments": {
-    "fields": ["id", "username", "name"]
+    "fields": ["id"]
   }
 }
 ```
@@ -39,11 +39,7 @@ Get the authenticated user's Threads profile.
 **Response:**
 ```json
 {
-  "id": "123456789",
-  "username": "myusername",
-  "name": "My Display Name",
-  "threads_profile_picture_url": "https://...",
-  "threads_biography": "My bio text"
+  "id": "123456789"
 }
 ```
 
@@ -56,8 +52,10 @@ Get the authenticated user's threads (posts).
 **Parameters:**
 ```typescript
 {
-  limit?: number     // 1-100, default: 25
-  fields?: string[]  // Optional fields
+  limit?: number              // 1-100, default: 25
+  fields?: string[]           // Optional fields
+  after?: string              // nextCursor from the previous page
+  includePagination?: boolean // Default: false
 }
 ```
 
@@ -83,6 +81,17 @@ Get the authenticated user's threads (posts).
   }
 ]
 ```
+
+Set `includePagination` to `true` to get the next cursor along with `data`. For example, calling `threads_get_threads` with `{"fields": ["id"], "limit": 1, "includePagination": true}` can return the following page.
+
+```json
+{
+  "data": [{ "id": "thread-123" }],
+  "nextCursor": "opaque-cursor"
+}
+```
+
+For the next page, add `"after": "opaque-cursor"` and keep the other inputs. A `null` cursor marks the final page.
 
 ---
 
@@ -380,27 +389,34 @@ const client = new ThreadsClient({
 
 ### Methods
 
-#### getProfile(fields?: string[]): Promise\<ThreadsUser\>
+#### getProfile(fields?)
 
-Get user profile.
+Get a `ThreadsUser` with the default field set. Pass explicit field names to get a `SelectedThreadsUser` with `id` and the available fields returned by Threads. Known fields still have their declared types, and explicitly requested fields outside the known schema are returned as `unknown`.
 
 ```typescript
 const profile = await client.getProfile();
 console.log(profile.username);
 ```
 
-#### getThreads(params?: GetMediaParams): Promise\<ThreadsMedia[]\>
+#### getThreads(params?) and getThreadsPage(params?)
 
-Get user's threads.
+Get an array of the user's posts with `getThreads`. Use `getThreadsPage` for a response with `data` and `nextCursor`. Both take the same `GetMediaParams` and return `ThreadsMedia` items by default or `SelectedThreadsMedia` items with explicit field selection.
 
 ```typescript
 const threads = await client.getThreads({ limit: 10 });
 threads.forEach(thread => console.log(thread.text));
+
+const params = { fields: ['id'], limit: 10 };
+const firstPage = await client.getThreadsPage(params);
+if (firstPage.nextCursor !== null) {
+  const nextPage = await client.getThreadsPage({ ...params, after: firstPage.nextCursor });
+  console.log(nextPage.data);
+}
 ```
 
-#### getThread(threadId: string, fields?: string[]): Promise\<ThreadsMedia\>
+#### getThread(threadId, fields?)
 
-Get specific thread.
+Get a `ThreadsMedia` item by ID, or a `SelectedThreadsMedia` item with explicit field selection.
 
 ```typescript
 const thread = await client.getThread('thread-123');

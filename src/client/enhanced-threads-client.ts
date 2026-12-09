@@ -10,6 +10,8 @@ import { WebhookManager } from '../utils/webhook.js';
 import type {
   ThreadsUser,
   ThreadsMedia,
+  SelectedThreadsUser,
+  SelectedThreadsMedia,
   ThreadsInsights,
   ThreadsReplies,
   ThreadsConversation,
@@ -72,10 +74,12 @@ export class EnhancedThreadsClient extends ThreadsClient {
   /**
    * Get profile with caching and rate limiting
    */
-  override async getProfile(fields?: string[]): Promise<ThreadsUser> {
+  override getProfile(fields?: undefined): Promise<ThreadsUser>;
+  override getProfile(fields: string[] | undefined): Promise<SelectedThreadsUser>;
+  override async getProfile(fields?: string[]): Promise<SelectedThreadsUser> {
     await this.checkRateLimit();
 
-    const cacheKey = `profile:${fields?.join(',') || 'default'}`;
+    const cacheKey = `profile:${JSON.stringify(fields ?? null)}`;
     const cached = this.cache?.get(cacheKey);
     if (cached) {
       return cached;
@@ -88,9 +92,11 @@ export class EnhancedThreadsClient extends ThreadsClient {
   }
 
   /**
-   * Get threads with caching and rate limiting
+   * Get a page of threads with caching and rate limiting.
    */
-  override async getThreads(params?: GetMediaParams): Promise<ThreadsMedia[]> {
+  protected override async readThreads(
+    params?: GetMediaParams
+  ): Promise<{ data: SelectedThreadsMedia[]; paging: unknown }> {
     await this.checkRateLimit();
 
     const cacheKey = `threads:${JSON.stringify(params || {})}`;
@@ -99,19 +105,21 @@ export class EnhancedThreadsClient extends ThreadsClient {
       return cached;
     }
 
-    const threads = await super.getThreads(params);
-    this.cache?.set(cacheKey, threads, 30000); // Cache for 30 seconds
+    const page = await super.readThreads(params);
+    this.cache?.set(cacheKey, page, 30000); // Cache for 30 seconds
 
-    return threads;
+    return page;
   }
 
   /**
    * Get thread with caching and rate limiting
    */
-  override async getThread(threadId: string, fields?: string[]): Promise<ThreadsMedia> {
+  override getThread(threadId: string, fields?: undefined): Promise<ThreadsMedia>;
+  override getThread(threadId: string, fields: string[] | undefined): Promise<SelectedThreadsMedia>;
+  override async getThread(threadId: string, fields?: string[]): Promise<SelectedThreadsMedia> {
     await this.checkRateLimit();
 
-    const cacheKey = `thread:${threadId}:${fields?.join(',') || 'default'}`;
+    const cacheKey = `thread:${threadId}:${JSON.stringify(fields ?? null)}`;
     const cached = this.cache?.get(cacheKey);
     if (cached) {
       return cached;
