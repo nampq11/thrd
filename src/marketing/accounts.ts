@@ -95,7 +95,7 @@ export interface MarketingThreadsOAuth {
 
 export function createMarketingOAuth(
   config: OAuthConfig,
-  { includeReplyScopes = false } = {}
+  { includeReplyScopes = false, includeMentionScope = false, includeInsightsScope = false } = {}
 ): MarketingThreadsOAuth {
   const redirect = new URL(config.redirectUri);
   if (redirect.protocol !== 'https:' || redirect.username || redirect.password || redirect.hash) {
@@ -103,7 +103,10 @@ export function createMarketingOAuth(
   }
 
   const oauth = new ThreadsOAuth(config);
-  const scopes = includeReplyScopes ? [...publishingScopes, ...replyScopes] : publishingScopes;
+  const scopes = [...publishingScopes];
+  if (includeReplyScopes) scopes.push(...replyScopes);
+  if (includeMentionScope) scopes.push('threads_manage_mentions');
+  if (includeInsightsScope) scopes.push('threads_manage_insights');
   return {
     authorizationUrl: (state) => oauth.getAuthorizationUrl(scopes, state),
     async complete(code) {
@@ -536,18 +539,22 @@ export class MarketingAccounts {
   }
 
   async getPublishingCredentials(actor: MarketingActor, workspaceId: string, accountId: string) {
-    return this.getWriteCredentials(actor, workspaceId, accountId, 'post.publish');
+    return this.getAccountCredentials(actor, workspaceId, accountId, 'post.publish');
   }
 
   async getReplyCredentials(actor: MarketingActor, workspaceId: string, accountId: string) {
-    return this.getWriteCredentials(actor, workspaceId, accountId, 'post.reply');
+    return this.getAccountCredentials(actor, workspaceId, accountId, 'post.reply');
   }
 
-  private async getWriteCredentials(
+  async getReportCredentials(actor: MarketingActor, workspaceId: string, accountId: string) {
+    return this.getAccountCredentials(actor, workspaceId, accountId, 'report.read');
+  }
+
+  private async getAccountCredentials(
     actor: MarketingActor,
     workspaceId: string,
     accountId: string,
-    permission: 'post.publish' | 'post.reply'
+    permission: 'post.publish' | 'post.reply' | 'report.read'
   ) {
     return this.read((state) => {
       if (!this.authorizeIn(state, actor, workspaceId, accountId, permission)) {

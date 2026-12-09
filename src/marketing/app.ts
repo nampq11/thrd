@@ -10,6 +10,10 @@ import { MarketingOperationSchema } from './adapter.js';
 import { AttributionService } from './attribution.js';
 import { draftFailure, draftSection } from './draft-store.js';
 import { DraftService } from './drafts.js';
+import { ExperimentService } from './experiments.js';
+import { readMetaThreadMetrics } from './experiments-meta.js';
+import type { InboxSource } from './inbox-source.js';
+import { InboxService } from './inbox.js';
 import { ProfileService } from './profiles.js';
 import { MarketingReplies } from './replies.js';
 import { SchedulerService, type ScheduledPublisher } from './scheduler.js';
@@ -21,6 +25,8 @@ interface MarketingOptions {
   workerToken?: string;
   oauth?: MarketingThreadsOAuth;
   publisher: ScheduledPublisher;
+  inboxSource?: InboxSource;
+  enableThreadMetrics?: boolean;
   now?: () => Date;
 }
 
@@ -41,8 +47,28 @@ export function createMarketingApp(options: MarketingOptions) {
       profiles.get(workspaceId, reference.profileId, reference.profileVersion),
     now: options.now,
   });
-  const attribution = new AttributionService(store);
+  const attribution = new AttributionService(store, options.now);
   const replies = new MarketingReplies(store, accounts, options.publisher);
+  const inbox = new InboxService(
+    store,
+    accounts,
+    profiles,
+    replies,
+    options.inboxSource,
+    options.now
+  );
+  const experiments = new ExperimentService(store, {
+    attribution,
+    profiles,
+    now: options.now,
+    readThreadMetrics: options.enableThreadMetrics
+      ? async (actor, { workspaceId, accountId }, postId) =>
+          readMetaThreadMetrics(
+            await accounts.getReportCredentials(actor, workspaceId, accountId),
+            postId
+          )
+      : undefined,
+  });
   const scheduler = new SchedulerService(store, {
     authorize: authorizeAccount,
     getPublishingCredentials: async (actorId, workspaceId, accountId) => {
@@ -128,10 +154,23 @@ export function createMarketingApp(options: MarketingOptions) {
           },
         };
       }
+      case 'experiment.report': {
+        if (!(await accounts.authorize(actor, workspaceId, request.accountId, 'report.read'))) {
+          return draftFailure('FORBIDDEN', 'Bạn không có quyền xem báo cáo cho tài khoản này.');
+        }
+        const workspace = (await accounts.listWorkspaces(actor)).find(
+          (item) => item.id === workspaceId
+        );
+        if (!workspace)
+          return draftFailure('FORBIDDEN', 'Bạn không còn quyền truy cập workspace này.');
+        return experiments.report(request, workspace.timeZone, actor);
+      }
       case 'post.reply':
-        return replies.reply(actor, request);
+        return inbox.replyThread(actor, request);
       case 'post.publish':
         return draftFailure('FORBIDDEN', 'Bài hẹn giờ được xuất bản bởi tiến trình có quyền đăng.');
+      default:
+        return inbox.execute(actor, request);
     }
   }
 
@@ -188,6 +227,8 @@ export function createMarketingApp(options: MarketingOptions) {
     profiles,
     drafts,
     attribution,
+    inbox,
+    experiments,
     scheduler,
     execute,
     resolvePublication,

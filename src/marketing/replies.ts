@@ -25,19 +25,29 @@ export class MarketingReplies {
     }));
   }
 
-  async reply(actor: MarketingActor, request: ReplyRequest) {
+  async reply(
+    actor: MarketingActor,
+    request: ReplyRequest,
+    options: { fromInbox?: boolean; verifyTarget?: () => Promise<void> } = {}
+  ) {
     const { workspaceId, accountId, idempotencyKey, threadId, text } = request;
     if (!(await this.accounts.authorize(actor, workspaceId, accountId, 'post.reply'))) {
       return draftFailure('FORBIDDEN', 'Bạn không có quyền trả lời từ tài khoản Threads này.');
     }
-    const key = JSON.stringify([actor.actorId, workspaceId, accountId, idempotencyKey]);
+    const keys = [JSON.stringify([actor.actorId, workspaceId, accountId, idempotencyKey])];
+    if (options.fromInbox) keys.push(JSON.stringify(['inbox', workspaceId, accountId, threadId]));
     const fingerprint = createHash('sha256')
       .update(JSON.stringify([threadId, text]))
       .digest('hex');
     const original = await this.section.transact((state) => {
-      const previous = state.replies[key];
-      if (!previous) state.replies[key] = { fingerprint };
-      return previous;
+      const existing = keys.flatMap((key) => (state.replies[key] ? [state.replies[key]] : []));
+      const conflict = existing.find((entry) => entry.fingerprint !== fingerprint);
+      if (conflict) return conflict;
+      const settled = existing.find((entry) => entry.replyId);
+      if (settled || !existing.length) {
+        for (const key of keys) state.replies[key] ??= settled ?? { fingerprint };
+      }
+      return settled ?? existing[0];
     });
     if (original) {
       if (original.fingerprint !== fingerprint) {
@@ -57,6 +67,7 @@ export class MarketingReplies {
       }
       credentials = await this.accounts.getReplyCredentials(actor, workspaceId, accountId);
       const containerId = await this.publisher.createReplyContainer(credentials, threadId, text);
+      await options.verifyTarget?.();
       credentials = await this.accounts.getReplyCredentials(actor, workspaceId, accountId);
       dispatched = true;
       replyId = await this.publisher.publish(credentials, containerId);
@@ -65,7 +76,7 @@ export class MarketingReplies {
       const quota = error instanceof PublishingError && error.reason === 'quota';
       if (!dispatched || reconnect || quota) {
         await this.section.transact((state) => {
-          delete state.replies[key];
+          for (const key of keys) delete state.replies[key];
         });
       }
       if (reconnect && credentials) {
@@ -87,7 +98,7 @@ export class MarketingReplies {
       );
     }
     await this.section.transact((state) => {
-      state.replies[key] = { fingerprint, replyId };
+      for (const key of keys) state.replies[key] = { fingerprint, replyId };
     });
     return { ok: true as const, reply: { id: replyId, threadId } };
   }

@@ -12,6 +12,7 @@ import type { MarketingApp } from './app.js';
 import { replaceLandingLinks } from './attribution-link.js';
 import { AttributionConfigError } from './attribution.js';
 import { parseDraftForm, renderDraftForm, renderDraftPreview } from './draft-view.js';
+import { experimentPage } from './experiments-web.js';
 import {
   bearer,
   csrfToken,
@@ -23,6 +24,7 @@ import {
   respond,
   setSession,
 } from './http.js';
+import { handleInboxPage } from './inbox-web.js';
 import {
   accountPath,
   escapeHtml as e,
@@ -35,6 +37,7 @@ import {
 import { parseProfileForm, renderProfileForm, renderProfileStartForm } from './profile-form.js';
 import { ProfileError, reviewProfile } from './profiles.js';
 import { requiresPublicationReference, resolveLocalPublishAt } from './scheduler.js';
+import { renderTodayDemo, renderTodayPage } from './today.js';
 
 const byCode: Record<string, number> = {
   INVALID_INPUT: 400,
@@ -129,6 +132,11 @@ async function workspacePage(ctx: WebContext, route: string | undefined): Promis
   const { id: workspaceId } = workspace;
   const base = workspacePath(workspaceId);
   const owner = await app.accounts.isOwner(actor, workspaceId);
+  if (route === 'today') {
+    if (form) throw new HttpError(405, 'Mở mục công việc để thực hiện thay đổi.');
+    html(res, 'Hôm nay', await renderTodayPage(app, actor, workspace), csrf);
+    return;
+  }
   const accounts = await app.accounts.listAccounts(actor, workspaceId);
   if (route === 'connect') {
     if (!form) throw new HttpError(405, 'Hãy bắt đầu kết nối từ trang không gian làm việc.');
@@ -151,6 +159,13 @@ async function workspacePage(ctx: WebContext, route: string | undefined): Promis
     const profile = profileId ? await app.profiles.get(workspaceId, profileId) : undefined;
     if (profileId && !profile) throw new HttpError(404, 'Không tìm thấy hồ sơ.');
     const values = profile?.content ?? reviewProfile(query.get('sourceUrl') ?? undefined);
+    const notes = profile?.writingNotes?.map(
+      (note) =>
+        `<time datetime="${e(note.weekStart)}">Tuần ${e(note.weekStart)}</time><p class="post-text">${e(note.text)}</p>`
+    );
+    const writingNotes = notes?.length
+      ? `<section><h2>Ghi chú cách viết</h2>${itemList(notes, '')}</section>`
+      : '';
     html(
       res,
       'Hồ sơ sản phẩm',
@@ -160,7 +175,7 @@ async function workspacePage(ctx: WebContext, route: string | undefined): Promis
             `<a href="${path}?profile=${encodeURIComponent(item.profileId)}">${e(item.content.name)}</a> · Phiên bản ${item.version}`
         ),
         'Chưa có hồ sơ đã xác nhận.'
-      )}${renderProfileStartForm(path)}${renderProfileForm({ action: path, csrf, values, profile })}`,
+      )}${renderProfileStartForm(path)}${renderProfileForm({ action: path, csrf, values, profile })}${writingNotes}`,
       csrf
     );
     return;
@@ -273,7 +288,7 @@ thrd marketing workspace.status --input '${e(checkInput)}' --json</pre><p><a hre
   html(
     res,
     workspace.name,
-    `<p class="muted">Múi giờ ${e(workspace.timeZone)}</p>${owner ? `<nav><a href="${base}/profiles">Hồ sơ sản phẩm</a><a href="${base}/assistant">Kết nối trợ lý</a><a href="${base}/attribution">Đo lường</a></nav>` : ''}<section><h2>Tài khoản Threads</h2>${itemList(
+    `<p class="muted">Múi giờ ${e(workspace.timeZone)}</p><nav><a href="${base}/today">Hôm nay</a>${owner ? `<a href="${base}/profiles">Hồ sơ sản phẩm</a><a href="${base}/assistant">Kết nối trợ lý</a><a href="${base}/attribution">Đo lường</a>` : ''}</nav><section><h2>Tài khoản Threads</h2>${itemList(
       accounts.map((account) => {
         const url = accountPath(workspaceId, account.accountId);
         const reconnect =
@@ -284,7 +299,7 @@ thrd marketing workspace.status --input '${e(checkInput)}' --json</pre><p><a hre
                 `${hidden('accountId', account.accountId)}<button class="secondary">Kết nối lại</button>`
               )
             : '';
-        return `<strong>@${e(account.username)}</strong> · ${account.connectionStatus === 'connected' ? 'Đã kết nối' : 'Cần kết nối lại'}<nav><a href="${url}/drafts">Bản nháp</a><a href="${url}/report">Báo cáo</a></nav>${reconnect}`;
+        return `<strong>@${e(account.username)}</strong> · ${account.connectionStatus === 'connected' ? 'Đã kết nối' : 'Cần kết nối lại'}<nav>${accountLinks(url)}</nav>${reconnect}`;
       }),
       'Chưa có tài khoản Threads.'
     )}${connect}${owner && !app.oauthConfigured ? '<p>Cấu hình ứng dụng Meta trên máy chủ để kết nối Threads.</p>' : ''}</section><section><h2>Chiến dịch</h2>${itemList(
@@ -295,20 +310,60 @@ thrd marketing workspace.status --input '${e(checkInput)}' --json</pre><p><a hre
   );
 }
 
+function accountLinks(base: string): string {
+  return `<a href="${base}/drafts">Bản nháp</a><a href="${base}/inbox">Hộp thư</a><a href="${base}/report">Báo cáo</a><a href="${base}/experiments">Thử nghiệm</a>`;
+}
+
 async function accountPage(
   ctx: WebContext,
   accountId: string,
   route: string,
   draftId?: string
 ): Promise<void> {
-  const { app, actor, res, csrf, workspace, form } = ctx;
+  const { app, actor, res, csrf, workspace, form, query } = ctx;
   const workspaceId = workspace.id;
   const scope = { workspaceId, accountId };
   const base = accountPath(workspaceId, accountId);
   const accounts = await app.accounts.listAccounts(actor, workspaceId);
   const account = accounts.find((entry) => entry.accountId === accountId);
   if (!account) throw new HttpError(404, 'Không tìm thấy tài khoản Threads.');
-  const nav = `<nav><a href="${workspacePath(workspaceId)}">${e(workspace.name)}</a><a href="${base}/drafts">Bản nháp</a><a href="${base}/report">Báo cáo</a></nav>`;
+  const workspaceUrl = workspacePath(workspaceId);
+  const nav = `<nav><a href="${workspaceUrl}">${e(workspace.name)}</a><a href="${workspaceUrl}/today">Hôm nay</a>${accountLinks(base)}</nav>`;
+  if (route === 'inbox') {
+    const result = await handleInboxPage({
+      inbox: app.inbox,
+      actor,
+      scope,
+      username: account.username,
+      nav,
+      csrf,
+      form,
+      query,
+      timeZone: workspace.timeZone,
+      itemId: draftId,
+    });
+    if ('redirect' in result) redirect(res, result.redirect);
+    else html(res, result.title, result.body, csrf);
+    return;
+  }
+  if (route === 'experiments' && !draftId) {
+    if (!(await app.accounts.authorize(actor, workspaceId, accountId, 'report.read'))) {
+      throw new HttpError(403, 'Bạn không có quyền xem báo cáo cho tài khoản này.');
+    }
+    const result = await experimentPage(app.experiments, {
+      actor,
+      workspace,
+      accountId,
+      base,
+      csrf,
+      form,
+      query,
+      owner: await app.accounts.isOwner(actor, workspaceId),
+    });
+    if ('redirect' in result) redirect(res, result.redirect);
+    else html(res, result.title, `${nav}${result.body}`, csrf);
+    return;
+  }
   if (route === 'report' && !draftId && !form) {
     if (!(await app.accounts.authorize(actor, workspaceId, accountId, 'report.read'))) {
       throw new HttpError(403, 'Bạn không có quyền xem báo cáo cho tài khoản này.');
@@ -573,6 +628,10 @@ export function createMarketingServer(app: MarketingApp, origin: string) {
     const method = req.method;
     if (method !== 'GET' && method !== 'POST')
       throw new HttpError(405, 'Phương thức không được hỗ trợ.');
+    if (path === '/demo/today' && method === 'GET') {
+      html(res, 'Hôm nay · Dữ liệu mẫu', renderTodayDemo());
+      return;
+    }
     if (path.startsWith('/api/')) {
       if (method !== 'POST') throw new HttpError(405, 'Phương thức không được hỗ trợ.');
       if (path === '/api/marketing/attribution/events') {
@@ -614,7 +673,7 @@ export function createMarketingServer(app: MarketingApp, origin: string) {
       html(
         res,
         'Đăng nhập',
-        `${postForm('/login', '', `${field('Khóa chủ sở hữu', 'credential', 'password')}<button>Đăng nhập</button>`)}<p><a href="/setup">Tạo không gian làm việc</a></p>`
+        `${postForm('/login', '', `${field('Khóa chủ sở hữu', 'credential', 'password')}<button>Đăng nhập</button>`)}<nav><a href="/setup">Tạo không gian làm việc</a><a href="/demo/today">Xem bảng Hôm nay mẫu</a></nav>`
       );
       return;
     }
@@ -677,7 +736,7 @@ export function createMarketingServer(app: MarketingApp, origin: string) {
     }
     const workspaceRoute = /^\/workspaces\/([a-zA-Z0-9_-]+)(?:\/([a-z]+))?$/.exec(path);
     const accountRoute =
-      /^\/workspaces\/([a-zA-Z0-9_-]+)\/accounts\/([a-zA-Z0-9_-]+)\/(drafts|report)(?:\/([a-zA-Z0-9_-]+))?$/.exec(
+      /^\/workspaces\/([a-zA-Z0-9_-]+)\/accounts\/([a-zA-Z0-9_-]+)\/(drafts|report|inbox|experiments)(?:\/([a-zA-Z0-9_-]+))?$/.exec(
         path
       );
     const workspaceId = workspaceRoute?.[1] ?? accountRoute?.[1];

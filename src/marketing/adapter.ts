@@ -7,6 +7,13 @@ import {
   MarketingMutationSchema,
   MarketingWorkspaceSchema,
 } from '../types/marketing.js';
+import { ExperimentReportInput } from './experiments.js';
+import {
+  inboxId,
+  inboxOperationDescriptions,
+  inboxOperations,
+  replyText,
+} from './inbox-contract.js';
 
 const id = MarketingWorkspaceSchema.shape.id;
 const accountScope = MarketingAccountSchema.pick({ workspaceId: true, accountId: true }).shape;
@@ -15,17 +22,14 @@ export const MarketingReplySchema = z.object({
   operation: z.literal('post.reply'),
   ...accountScope,
   idempotencyKey: id.max(128),
-  threadId: z.string().regex(/^\d{1,40}$/),
-  text: z
-    .string()
-    .trim()
-    .min(1)
-    .max(1000)
-    .refine((value) => [...value].length <= 500, 'Replies may contain up to 500 characters'),
+  threadId: inboxId,
+  text: replyText,
 });
 
 export const MarketingOperationSchema = z.discriminatedUnion('operation', [
   ...MarketingMutationSchema.options,
+  ...inboxOperations,
+  ExperimentReportInput,
   MarketingReplySchema,
   z.object({ operation: z.literal('workspace.status'), ...accountScope }),
   z.object({ operation: z.literal('draft.read'), ...accountScope, draftId: id }),
@@ -47,6 +51,7 @@ export const MarketingOperationSchema = z.discriminatedUnion('operation', [
 type MarketingOperationName = z.infer<typeof MarketingOperationSchema>['operation'];
 
 const descriptions: Record<Exclude<MarketingOperationName, 'post.publish'>, string> = {
+  ...inboxOperationDescriptions,
   'workspace.status': 'Check the connected Threads account and your workspace permissions',
   'profile.read': 'Read a confirmed brand profile, optionally at a specific version',
   'profile.list': 'List the current confirmed brand profiles in a marketing workspace',
@@ -58,6 +63,7 @@ const descriptions: Record<Exclude<MarketingOperationName, 'post.publish'>, stri
   'draft.schedule': 'Schedule or reschedule the approved draft by UTC instant and IANA time zone',
   'draft.cancelSchedule': 'Cancel an existing schedule at the expected draft revision',
   'report.read': 'Read aggregate marketing results for a Threads account or campaign',
+  'experiment.report': 'List writing experiments or read the weekly metrics for one experiment',
   'post.reply': 'Publish a reply from a connected account with explicit reply permission',
 };
 

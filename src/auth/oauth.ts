@@ -6,7 +6,8 @@ import type { TokenStore } from './token-store.js';
 // OAuth Response Schemas
 export const OAuthTokenResponseSchema = z.object({
   access_token: z.string(),
-  token_type: z.string(),
+  // Threads may return only access_token and user_id for this exchange.
+  token_type: z.string().default('bearer'),
   expires_in: z.number().optional(),
 });
 

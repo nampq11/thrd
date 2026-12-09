@@ -28,6 +28,11 @@ Mở **Kết nối trợ lý** trong workspace để lấy URL dịch vụ, mã 
 
 4. Đọc báo cáo bằng `marketing report.read` hoặc `marketing_report_read`. Có thể thêm `campaignId` để xem một chiến dịch. Với các lệnh marketing, kiểm tra `ok` trong JSON. Khi gặp `REVISION_CONFLICT`, đọc lại và xác nhận phiên bản mới trước khi thử một thay đổi khác. Khi gặp `FORBIDDEN`, kiểm tra lại quyền trong workspace.
 
+5. Liệt kê thử nghiệm cách viết bằng `marketing experiment.report` hoặc
+   `marketing_experiment_report` với `workspaceId` và `accountId`. Thêm
+   `experimentId` để đọc báo cáo tuần cho thử nghiệm đó. Khi tóm tắt, giữ cửa
+   sổ đo, mẫu số, trạng thái thiếu dữ liệu và lưu ý về cỡ mẫu trong báo cáo.
+
 ## Read a post or conversation
 
 1. Use a Threads API post ID. For posts on the signed-in account, run `thrd posts list --limit 10 --include-pagination --json` (`threads_get_threads` with `limit: 10` and `includePagination: true` in MCP) and match the `permalink` in `data`. If needed, pass the returned `nextCursor` as `--after=<cursor>` (`after` in MCP), keeping the same fields and limit. Stop when `nextCursor` is `null`. If you cannot resolve the target, ask for its API ID.
@@ -58,6 +63,10 @@ Mở **Kết nối trợ lý** trong workspace để lấy URL dịch vụ, mã 
 
 Cần quyền `post.reply` trên tài khoản đã kết nối. `threadId` là ID dạng số của
 bài cần trả lời. Dùng cùng payload và khóa khi thử lại trên CLI hoặc MCP.
+
+Dùng `marketing inbox.list` hoặc `marketing_inbox_list` với `workspaceId` và
+`accountId` để xem phản hồi đã đồng bộ. Nếu một mục cần người xem xét, mở mục
+đó trên web bằng tài khoản chủ workspace.
 
 ```sh
 thrd marketing post.reply --input '{"workspaceId":"workspace-id","accountId":"account-id","threadId":"123456","text":"Cảm ơn bạn!","idempotencyKey":"reply-1"}' --json

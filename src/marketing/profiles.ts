@@ -71,6 +71,14 @@ export interface MarketingProfile {
   content: MarketingProfileInput;
   confirmedBy: string;
   confirmedAt: string;
+  writingNotes?: ProfileWritingNote[];
+}
+
+export interface ProfileWritingNote {
+  experimentId: string;
+  weekStart: string;
+  text: string;
+  updatedAt: string;
 }
 
 export function findProfile(
@@ -146,6 +154,21 @@ export function reviewProfile(source?: string): MarketingProfileInput {
 
 interface ProfileState {
   profiles: MarketingProfile[];
+  writingNotes?: Array<ProfileWritingNote & { workspaceId: string; profileId: string }>;
+}
+
+function withWritingNotes(state: ProfileState, profile: MarketingProfile): MarketingProfile {
+  const writingNotes = state.writingNotes
+    ?.filter(
+      (note) => note.workspaceId === profile.workspaceId && note.profileId === profile.profileId
+    )
+    .map(({ experimentId, weekStart, text, updatedAt }) => ({
+      experimentId,
+      weekStart,
+      text,
+      updatedAt,
+    }));
+  return writingNotes?.length ? { ...profile, writingNotes } : profile;
 }
 
 export class ProfileError extends Error {
@@ -170,14 +193,14 @@ export class ProfileService {
   }
 
   async list(workspaceId: string): Promise<MarketingProfile[]> {
-    const { profiles } = await this.section.read();
+    const state = await this.section.read();
     const latest = new Map<string, MarketingProfile>();
-    for (const profile of profiles) {
+    for (const profile of state.profiles) {
       if (profile.workspaceId !== workspaceId) continue;
       const previous = latest.get(profile.profileId);
       if (!previous || previous.version < profile.version) latest.set(profile.profileId, profile);
     }
-    return [...latest.values()];
+    return [...latest.values()].map((profile) => withWritingNotes(state, profile));
   }
 
   async get(
@@ -185,8 +208,31 @@ export class ProfileService {
     id: string,
     version?: number
   ): Promise<MarketingProfile | undefined> {
-    const { profiles } = await this.section.read();
-    return findProfile(profiles, workspaceId, id, version);
+    const state = await this.section.read();
+    const profile = findProfile(state.profiles, workspaceId, id, version);
+    return profile && version === undefined ? withWritingNotes(state, profile) : profile;
+  }
+
+  async saveWritingNote(
+    workspaceId: string,
+    id: string,
+    note: Omit<ProfileWritingNote, 'updatedAt'>
+  ): Promise<boolean> {
+    return this.section.transact((state) => {
+      if (!findProfile(state.profiles, workspaceId, id)) return false;
+      state.writingNotes ??= [];
+      const index = state.writingNotes.findIndex(
+        (entry) =>
+          entry.workspaceId === workspaceId &&
+          entry.profileId === id &&
+          entry.experimentId === note.experimentId &&
+          entry.weekStart === note.weekStart
+      );
+      const saved = { ...note, workspaceId, profileId: id, updatedAt: this.now().toISOString() };
+      if (index < 0) state.writingNotes.push(saved);
+      else state.writingNotes[index] = saved;
+      return true;
+    });
   }
 
   async isOutdated(workspaceId: string, reference: ProfileReference): Promise<boolean> {
@@ -196,7 +242,8 @@ export class ProfileService {
 
   async confirm(workspaceId: string, actorId: string, input: unknown): Promise<MarketingProfile> {
     const request = ConfirmProfileSchema.parse(input);
-    return this.section.transact(({ profiles }) => {
+    return this.section.transact((state) => {
+      const { profiles } = state;
       let version = 1;
       let id: string;
       if ('profileId' in request) {
@@ -224,7 +271,7 @@ export class ProfileService {
         confirmedAt: this.now().toISOString(),
       };
       profiles.push(profile);
-      return profile;
+      return withWritingNotes(state, profile);
     });
   }
 }

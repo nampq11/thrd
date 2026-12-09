@@ -1,4 +1,5 @@
 import { execFile as execFileCallback } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -17,6 +18,8 @@ const execFile = promisify(execFileCallback);
 const entry = fileURLToPath(new URL('../index.ts', import.meta.url));
 const tsx = createRequire(import.meta.url).resolve('tsx');
 const launchArgs = ['--import', tsx, entry];
+const landingOrigin = 'https://betterwithan.com';
+const appOrigin = 'https://app.betterwithan.com';
 
 function value(html: string, name: string) {
   const match = new RegExp(`name="${name}" value="([^"]+)"`).exec(html);
@@ -32,10 +35,11 @@ it.each(['CLI', 'MCP'] as const)(
     const publicOrigin = 'http://127.0.0.1';
     let clock = new Date('2026-12-09T06:00:00Z');
     const published = vi.fn(async () => 'post-1');
+    const createContainer = vi.fn(async () => 'container-1');
     const createReplyContainer = vi.fn(async () => 'reply-container');
     const publisher: ScheduledPublisher = {
       hasQuota: async () => true,
-      createContainer: async () => 'container-1',
+      createContainer,
       createReplyContainer,
       getOwnedPublication: async (_credentials, reference, username) =>
         reference === '789' && username === 'an_pilot'
@@ -78,7 +82,11 @@ it.each(['CLI', 'MCP'] as const)(
       if (!address || typeof address === 'string') throw new Error('Missing test port');
       const origin = `${publicOrigin}:${address.port}`;
       let cookie = '';
-      const web = (path: string, fields?: Record<string, string>, formOrigin = publicOrigin) =>
+      const web = (
+        path: string,
+        fields?: Record<string, string> | URLSearchParams,
+        formOrigin = publicOrigin
+      ) =>
         fetch(`${origin}${path}`, {
           method: fields ? 'POST' : 'GET',
           redirect: 'manual',
@@ -115,18 +123,9 @@ it.each(['CLI', 'MCP'] as const)(
         const form = new URLSearchParams({ csrf, name, accountId, intent: 'create' });
         for (const permission of permissions ?? ['draft.read', 'draft.create', 'draft.edit'])
           form.append('permission', permission);
-        const { status, text } = await fetch(`${origin}${base}/assistant`, {
-          method: 'POST',
-          redirect: 'manual',
-          headers: {
-            Cookie: cookie,
-            Origin: publicOrigin,
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          body: form,
-        }).then(async (response) => ({ status: response.status, text: await response.text() }));
-        expect(status).toBe(200);
-        return /<pre>(thrd_agent_[\w-]+)<\/pre>/.exec(text)![1];
+        const response = await web(`${base}/assistant`, form);
+        expect(response.status).toBe(200);
+        return /<pre>(thrd_agent_[\w-]+)<\/pre>/.exec(await response.text())![1];
       };
       const agentToken = await createAgent('Trợ lý thử');
       const workerToken = await createAgent('Worker thử', ['post.publish']);
@@ -153,6 +152,14 @@ it.each(['CLI', 'MCP'] as const)(
       };
       const status = await cli('workspace.status', scope);
       const campaignId = status.campaigns[0].campaignId;
+      const otherWorkspace = await app.accounts.setupWorkspace(setupToken, {
+        name: 'Other pilot',
+        timeZone: 'Asia/Ho_Chi_Minh',
+      });
+      const denied = { ok: false, error: { code: 'FORBIDDEN' } };
+      const foreignScope = { ...scope, workspaceId: otherWorkspace.workspace.id };
+      expect(await cli('draft.list', foreignScope)).toMatchObject(denied);
+      expect(await call('draft_list', foreignScope)).toMatchObject(denied);
       const input = (n: number) => ({
         ...scope,
         campaignId,
@@ -168,6 +175,20 @@ it.each(['CLI', 'MCP'] as const)(
       expect(await create(3)).toMatchObject({ ok: true });
       const { draftId } = first.draft as MarketingDraft;
       const draftPath = `${draftsPath}/${draftId}`;
+      const attributionPath = `${base}/attribution`;
+      const attribution = await web(attributionPath, { csrf, landingOrigin, appOrigin });
+      expect(attribution.status).toBe(200);
+      const ingestToken = /<pre>(tha_[\w-]+)<\/pre>/.exec(await attribution.text())?.[1];
+      if (!ingestToken) throw new Error('Missing attribution token');
+      const emit = (event: object) =>
+        fetch(`${origin}/api/marketing/attribution/events`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${ingestToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(event),
+        });
       const preview = await (await web(draftPath)).text();
       expect(preview).toContain('Xem trước · Phiên bản 1');
       expect(
@@ -188,20 +209,39 @@ it.each(['CLI', 'MCP'] as const)(
             expectedRevision: value(preview, 'expectedRevision'),
             idempotencyKey: 'edit-web',
             objective: 'Bài 1',
-            text: 'Bản sửa trên web',
+            text: `Bản sửa trên web ${landingOrigin}`,
+            linkUrl: landingOrigin,
           })
         ).status
       ).toBe(303);
-      expect(await call('draft_read', { ...scope, draftId })).toMatchObject({
+      const readDraft = (input: { workspaceId: string; accountId: string; draftId: string }) =>
+        entryPoint === 'CLI' ? call('draft_read', input) : cli('draft.read', input);
+      expect(await readDraft({ ...scope, draftId })).toMatchObject({
         ok: true,
-        draft: { revision: 2, content: { text: 'Bản sửa trên web' } },
+        draft: { revision: 2, content: { text: `Bản sửa trên web ${landingOrigin}` } },
       });
       expect(
         (
           await web(draftPath, {
             csrf,
+            intent: 'track',
+            expectedRevision: '2',
+            idempotencyKey: 'track-web',
+          })
+        ).status
+      ).toBe(303);
+      const { campaignCode, postCode } = first.draft as MarketingDraft;
+      const tracked = `${landingOrigin}/?utm_source=threads&utm_medium=organic_social&utm_campaign=${campaignCode}&utm_content=${postCode}`;
+      expect(await readDraft({ ...scope, draftId })).toMatchObject({
+        draft: { revision: 3, content: { linkUrl: tracked, text: `Bản sửa trên web ${tracked}` } },
+      });
+      expect(await (await web(draftPath)).text()).toContain('Xem trước · Phiên bản 3');
+      expect(
+        (
+          await web(draftPath, {
+            csrf,
             intent: 'approve',
-            expectedRevision: '1',
+            expectedRevision: '2',
             idempotencyKey: 'stale-approval',
           })
         ).status
@@ -211,7 +251,7 @@ it.each(['CLI', 'MCP'] as const)(
           await web(draftPath, {
             csrf,
             intent: 'approve',
-            expectedRevision: '2',
+            expectedRevision: '3',
             idempotencyKey: 'approve-web',
           })
         ).status
@@ -221,13 +261,14 @@ it.each(['CLI', 'MCP'] as const)(
           await web(draftPath, {
             csrf,
             intent: 'schedule',
-            expectedRevision: '3',
+            expectedRevision: '4',
             idempotencyKey: 'schedule-web',
             publishAt: '2026-12-09T20:00',
           })
         ).status
       ).toBe(303);
       const list = await cli('draft.list', scope);
+      expect(await call('draft_list', scope)).toEqual(list);
       expect(list.drafts.map((draft: MarketingDraft) => draft.status).sort()).toEqual([
         'draft',
         'draft',
@@ -235,11 +276,57 @@ it.each(['CLI', 'MCP'] as const)(
       ]);
       expect(list.drafts.find((draft: MarketingDraft) => draft.draftId === draftId)).toMatchObject({
         accountId,
-        revision: 4,
-        contentRevision: 2,
-        approval: { contentRevision: 2 },
+        revision: 5,
+        contentRevision: 3,
+        approval: { contentRevision: 3 },
         schedule: { publishAt: '2026-12-09T13:00:00.000Z', timeZone: 'Asia/Ho_Chi_Minh' },
       });
+
+      if (entryPoint === 'CLI') {
+        const reportPath = `${base}/accounts/${accountId}/report`;
+        expect(await (await web(reportPath)).text()).toContain('Chưa kết nối đo lường');
+        expect(await call('report_read', scope)).toMatchObject(denied);
+        expect((await emit({ event: 'connection_check' })).status).toBe(200);
+
+        const visit = { campaignCode, postCode, visitId: randomUUID() };
+        for (const event of ['landing_arrival', 'open_app']) {
+          expect(await (await emit({ ...visit, event })).json()).toEqual({
+            ok: true,
+            duplicate: false,
+          });
+        }
+        const firstMessage = { ...visit, event: 'first_message_sent' };
+        expect((await emit({ ...firstMessage, message: 'private test message' })).status).toBe(400);
+        expect(await (await emit(firstMessage)).json()).toEqual({ ok: true, duplicate: false });
+        expect(await (await emit(firstMessage)).json()).toEqual({ ok: true, duplicate: true });
+
+        const permissions = new URLSearchParams({ csrf, intent: 'grants' });
+        permissions.set('agentId', value(await (await web(`${base}/assistant`)).text(), 'agentId'));
+        permissions.append('permission', 'draft.read');
+        permissions.append('permission', 'report.read');
+        const updatePermissions = await web(`${base}/assistant`, permissions);
+        expect(updatePermissions.status).toBe(303);
+        const reportInput = { ...scope, campaignId };
+        const report = await cli('report.read', reportInput);
+        expect(await call('report_read', reportInput)).toEqual(report);
+        expect(report.report).toMatchObject({
+          status: 'connected',
+          posts: expect.arrayContaining([
+            {
+              draftId,
+              campaignCode,
+              postCode,
+              arrivals: 1,
+              openAppClicks: 1,
+              firstMessages: 1,
+              firstMessagesPer100Arrivals: 100,
+            },
+          ]),
+        });
+        expect(await (await web(reportPath)).text()).toContain(
+          `>${postCode}</a></td><td>1</td><td>1</td><td>1</td><td>100</td>`
+        );
+      }
 
       const reply = {
         ...scope,
@@ -300,6 +387,10 @@ it.each(['CLI', 'MCP'] as const)(
         ok: false,
         error: { code: 'UNAUTHENTICATED' },
       });
+      expect(await cli('draft.list', scope)).toMatchObject({
+        ok: false,
+        error: { code: 'UNAUTHENTICATED' },
+      });
 
       clock = new Date('2026-12-09T13:00:00Z');
       const workerOptions = { directory, setupToken, workerToken, publisher, now: () => clock };
@@ -308,6 +399,10 @@ it.each(['CLI', 'MCP'] as const)(
         0, 1,
       ]);
       expect(published).toHaveBeenCalledTimes(1);
+      expect(createContainer).toHaveBeenCalledWith(
+        { userId: 'an', accessToken: 'test-meta-token' },
+        expect.objectContaining({ linkUrl: tracked, text: `Bản sửa trên web ${tracked}` })
+      );
       expect(await (await web(draftPath)).text()).toContain('Xem bài trên Threads (post-1)');
       if (entryPoint === 'MCP') {
         expect(await call('post_reply', reply)).toMatchObject({

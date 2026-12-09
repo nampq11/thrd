@@ -5,6 +5,7 @@ import type {
   MarketingMutationResult,
 } from '../types/marketing.js';
 import type { ScheduledJob } from './scheduler.js';
+import type { Experiment } from './experiments.js';
 import type { MarketingStore } from './store.js';
 
 type MutationFailure = Extract<MarketingMutationResult, { ok: false }>;
@@ -17,6 +18,7 @@ export interface DraftState {
   campaigns: MarketingCampaign[];
   drafts: MarketingDraft[];
   jobs: ScheduledJob[];
+  experiments?: Experiment[];
   idempotency: Record<string, { request: string; draft: MarketingDraft }>;
 }
 
