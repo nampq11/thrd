@@ -60,6 +60,72 @@ describe('Meta Threads publisher', () => {
     );
   });
 
+  it('looks up a permalink only in the selected account and sends reply containers explicitly', async () => {
+    const post = {
+      id: '999',
+      permalink: 'https://www.threads.com/@example/post/Aa123',
+      timestamp: '2027-01-12T13:00:00+0000',
+      username: 'example',
+    };
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({
+          data: [],
+          paging: { next: 'https://invalid.example/ignored', cursors: { after: 'cursor' } },
+        })
+      )
+      .mockResolvedValueOnce(Response.json({ data: [post] }))
+      .mockResolvedValueOnce(Response.json(post))
+      .mockResolvedValueOnce(Response.json({ ...post, username: 'other' }))
+      .mockResolvedValueOnce(Response.json({ id: '123' }));
+    const publisher = new MetaThreadsPublisher(fetcher);
+    expect(
+      await publisher.getOwnedPublication(
+        credentials,
+        'https://www.threads.net/@example/post/Aa123?x=1',
+        'example'
+      )
+    ).toMatchObject({ threadsPostId: '999' });
+    expect(String(fetcher.mock.calls[1][0])).toBe(
+      'https://graph.threads.net/v1.0/765/threads?fields=id%2Cpermalink%2Ctimestamp&limit=100&after=cursor'
+    );
+    expect(await publisher.getOwnedPublication(credentials, '999', 'example')).toMatchObject({
+      threadsPostId: '999',
+    });
+    expect(await publisher.getOwnedPublication(credentials, '999', 'example')).toBeNull();
+    expect(
+      await publisher.getOwnedPublication(
+        credentials,
+        'https://example.org/@example/post/Aa123',
+        'example'
+      )
+    ).toBeNull();
+    expect(await publisher.createReplyContainer(credentials, '999', 'Thanks')).toBe('123');
+    expect(Object.fromEntries(fetcher.mock.calls[4][1]?.body as URLSearchParams)).toEqual({
+      media_type: 'TEXT',
+      reply_to_id: '999',
+      text: 'Thanks',
+      auto_publish_text: 'false',
+    });
+  });
+
+  it('only classifies explicit Meta client rejections as safe to retry', async () => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ error: { code: 190 } }, { status: 400 }))
+      .mockResolvedValueOnce(Response.json({ error: { code: 4 } }, { status: 429 }))
+      .mockResolvedValueOnce(Response.json({ error: { code: 4 } }, { status: 500 }));
+    const publisher = new MetaThreadsPublisher(fetcher);
+    await expect(publisher.publish(credentials, '999')).rejects.toMatchObject({
+      reason: 'reconnect',
+    });
+    await expect(publisher.publish(credentials, '999')).rejects.toMatchObject({ reason: 'quota' });
+    await expect(publisher.publish(credentials, '999')).rejects.toMatchObject({
+      reason: 'unavailable',
+    });
+  });
+
   it('does not infer the post ID from a published container or guess whether a finished container published', async () => {
     const fetcher = vi
       .fn<typeof fetch>()
@@ -67,7 +133,9 @@ describe('Meta Threads publisher', () => {
       .mockResolvedValueOnce(Response.json({ id: '888', status: 'FINISHED' }))
       .mockResolvedValueOnce(Response.json({ id: '888', status: 'EXPIRED' }));
     const publisher = new MetaThreadsPublisher(fetcher);
-    expect(await publisher.reconcile(credentials, '888')).toEqual({ status: 'unknown' });
+    expect(await publisher.reconcile(credentials, '888')).toEqual({
+      status: 'published_unidentified',
+    });
     expect(await publisher.reconcile(credentials, '888')).toEqual({ status: 'unknown' });
     expect(await publisher.reconcile(credentials, '888')).toEqual({
       status: 'terminal_unpublished',

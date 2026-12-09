@@ -25,6 +25,7 @@ export type ContainerStatus = 'IN_PROGRESS' | 'FINISHED' | 'ERROR' | 'EXPIRED' |
 
 export type ReconciliationResult =
   | { status: 'published'; publication: ThreadsPublication }
+  | { status: 'published_unidentified' }
   | { status: 'terminal_unpublished' }
   | { status: 'unknown' };
 
@@ -37,6 +38,16 @@ export interface ThreadsPublisher {
   ): Promise<ContainerStatus>;
   publish(credentials: PublishingCredentials, containerId: string): Promise<string>;
   getPublication(credentials: PublishingCredentials, postId: string): Promise<ThreadsPublication>;
+  createReplyContainer?(
+    credentials: PublishingCredentials,
+    threadId: string,
+    text: string
+  ): Promise<string>;
+  getOwnedPublication?(
+    credentials: PublishingCredentials,
+    postId: string,
+    username: string
+  ): Promise<ThreadsPublication | null>;
   reconcile(credentials: PublishingCredentials, containerId: string): Promise<ReconciliationResult>;
 }
 
@@ -60,7 +71,7 @@ type JobStatus =
   | 'published'
   | 'canceled';
 
-type HistoryEntry = { at: string; status: JobStatus; reason?: string };
+type HistoryEntry = { at: string; status: JobStatus; reason?: string; actorId?: string };
 
 export interface ScheduledJob extends DraftScope {
   jobId: string;
@@ -76,6 +87,16 @@ export interface ScheduledJob extends DraftScope {
   dispatchStarted?: boolean;
   containerId?: string;
   threadsPostId?: string;
+}
+
+export function requiresPublicationReference(job: ScheduledJob): boolean {
+  return (
+    Boolean(job.threadsPostId) ||
+    job.history.some(
+      ({ reason }) =>
+        reason === 'published_id_unknown' || reason === 'unexpected_published_container'
+    )
+  );
 }
 
 type PublishingPermission = 'draft.read' | 'draft.schedule' | 'post.publish';
@@ -130,6 +151,16 @@ export function cancelDraftScheduleForEdit(
   delete job.lease;
   recordStatus(job, 'canceled', now);
   return true;
+}
+
+function restoreApproval(draft: ScheduledDraft): Extract<MarketingDraft, { status: 'approved' }> {
+  const approved: Extract<MarketingDraft, { status: 'approved' }> & { schedule?: unknown } = {
+    ...draft,
+    status: 'approved',
+    revision: draft.revision + 1,
+  };
+  delete approved.schedule;
+  return approved;
 }
 
 export function formatScheduledPostText(content: DraftContent): string {
@@ -245,12 +276,7 @@ export class SchedulerService {
               'Publication must be confirmed before it can be changed.'
             );
           }
-          const updated: MarketingDraft & { schedule?: unknown } = {
-            ...draft,
-            status: 'approved',
-            revision: draft.revision + 1,
-          };
-          delete updated.schedule;
+          const updated = restoreApproval(draft);
           saveDraft(state, updated);
           return { ok: true, draft: updated };
         }
@@ -296,6 +322,54 @@ export class SchedulerService {
         saveDraft(state, updated);
         return { ok: true, draft: updated };
       });
+    });
+  }
+
+  async resolveReview(
+    actorId: string,
+    location: DraftScope & { draftId: string; expectedRevision: number },
+    resolution: { publication: ThreadsPublication } | { confirmedUnpublished: true }
+  ): Promise<MarketingMutationResult> {
+    const { workspaceId, accountId } = location;
+    return this.section.transact(async (state) => {
+      if (!(await this.options.authorize(actorId, workspaceId, accountId, 'draft.schedule'))) {
+        return draftFailure('FORBIDDEN', 'Bạn không có quyền xử lý lịch cho tài khoản này.');
+      }
+      const draft = findDraft(state, location);
+      if (!draft) return draftFailure('NOT_FOUND', 'Không tìm thấy bản nháp.');
+      const conflict = checkExpectedRevision(draft, location.expectedRevision);
+      if (conflict) return conflict;
+      const job = activeJob(state, draft.draftId);
+      if (
+        draft.status !== 'scheduled' ||
+        !job ||
+        job.status !== 'needs_review' ||
+        job.draftRevision !== draft.revision
+      ) {
+        return draftFailure('INVALID_STATE', 'Chỉ xử lý được lịch đang cần kiểm tra.');
+      }
+      const publication = 'publication' in resolution ? resolution.publication : undefined;
+      if (
+        (!publication && requiresPublicationReference(job)) ||
+        (job.threadsPostId && publication?.threadsPostId !== job.threadsPostId)
+      ) {
+        return draftFailure('INVALID_STATE', 'Hãy xác nhận đúng ID bài đã được Threads trả về.');
+      }
+      const now = this.now();
+      let updated: MarketingDraft;
+      if (publication) {
+        updated = { ...draft, revision: draft.revision + 1, status: 'published', publication };
+        job.threadsPostId = publication.threadsPostId;
+        recordStatus(job, 'published', now, 'manually_confirmed_publication');
+      } else {
+        updated = restoreApproval(draft);
+        recordStatus(job, 'canceled', now, 'manually_confirmed_unpublished');
+      }
+      const entry = job.history.at(-1);
+      if (entry) entry.actorId = actorId;
+      delete job.lease;
+      saveDraft(state, updated);
+      return { ok: true, draft: updated };
     });
   }
 
@@ -464,7 +538,17 @@ export class SchedulerService {
     try {
       postId = await this.options.publisher.publish(credentials, containerId);
     } catch (error) {
-      if (error instanceof PublishingError && error.reason === 'reconnect') throw error;
+      if (
+        error instanceof PublishingError &&
+        (error.reason === 'reconnect' || error.reason === 'quota')
+      ) {
+        // Only a definite rejection can clear the marker for an attempted publish.
+        const cleared = await this.updateClaim(claim, (job) => {
+          delete job.dispatchStarted;
+        });
+        if (cleared) throw error;
+        return;
+      }
       await this.reconcile(claim, credentials, containerId);
       return;
     }
@@ -487,6 +571,9 @@ export class SchedulerService {
     switch (result.status) {
       case 'published':
         await this.finish(claim, result.publication);
+        return;
+      case 'published_unidentified':
+        await this.review(claim, 'published_id_unknown');
         return;
       case 'terminal_unpublished':
         await this.resetContainer(claim, 'confirmed_unpublished');

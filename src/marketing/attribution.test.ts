@@ -7,7 +7,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import fixture from '../../docs/fixtures/betterwithan-attribution-v1.json';
 import domainFixture from '../../docs/fixtures/marketing-v1.json';
 import { MarketingDraftSchema } from '../types/marketing.js';
-import { marketingAppLink, readAttributionHandoff, readTrackedPost } from './attribution-link.js';
+import {
+  marketingAppLink,
+  marketingLandingLink,
+  readAttributionHandoff,
+  readTrackedPost,
+  replaceLandingLinks,
+} from './attribution-link.js';
 import {
   AttributionConfigError,
   AttributionEventSchema,
@@ -15,6 +21,17 @@ import {
 } from './attribution.js';
 import { draftSection } from './draft-store.js';
 import { MarketingStore } from './store.js';
+
+it('replaces raw copies of the selected destination without changing other links or punctuation', () => {
+  const post = { campaignCode: 'launch', postCode: 'hello' };
+  const tracked = marketingLandingLink(new URL('https://betterwithan.com/'), post);
+  const text =
+    'Mở (https://betterwithan.com), https://betterwithan.com/. https://betterwithan.com/faq';
+  expect(replaceLandingLinks(text, tracked, post)).toBe(
+    `Mở (${tracked}), ${tracked}. https://betterwithan.com/faq`
+  );
+  expect(replaceLandingLinks(tracked, tracked, post)).toBe(tracked);
+});
 
 const { id: workspaceId } = domainFixture.workspace;
 const { accountId } = domainFixture.account;

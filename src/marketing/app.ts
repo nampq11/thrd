@@ -11,6 +11,7 @@ import { AttributionService } from './attribution.js';
 import { draftFailure, draftSection } from './draft-store.js';
 import { DraftService } from './drafts.js';
 import { ProfileService } from './profiles.js';
+import { MarketingReplies } from './replies.js';
 import { SchedulerService, type ScheduledPublisher } from './scheduler.js';
 import { MarketingStore } from './store.js';
 
@@ -41,6 +42,7 @@ export function createMarketingApp(options: MarketingOptions) {
     now: options.now,
   });
   const attribution = new AttributionService(store);
+  const replies = new MarketingReplies(store, accounts, options.publisher);
   const scheduler = new SchedulerService(store, {
     authorize: authorizeAccount,
     getPublishingCredentials: async (actorId, workspaceId, accountId) => {
@@ -126,9 +128,52 @@ export function createMarketingApp(options: MarketingOptions) {
           },
         };
       }
+      case 'post.reply':
+        return replies.reply(actor, request);
       case 'post.publish':
         return draftFailure('FORBIDDEN', 'Bài hẹn giờ được xuất bản bởi tiến trình có quyền đăng.');
     }
+  }
+
+  async function resolvePublication(
+    actor: MarketingActor,
+    location: { workspaceId: string; accountId: string; draftId: string; expectedRevision: number },
+    outcome: { postId: string } | { confirmedUnpublished: true }
+  ) {
+    const { workspaceId, accountId, draftId } = location;
+    if (!(await accounts.isOwner(actor, workspaceId))) {
+      return draftFailure('FORBIDDEN', 'Chỉ chủ workspace có thể xác nhận kết quả xuất bản.');
+    }
+    if ('confirmedUnpublished' in outcome) {
+      return scheduler.resolveReview(actor.actorId, location, outcome);
+    }
+    if (!outcome.postId || outcome.postId.length > 2048) {
+      return draftFailure('INVALID_INPUT', 'Nhập liên kết hoặc ID bài đã đăng trên Threads.');
+    }
+    const job = (await scheduler.list(actor.actorId, location)).find(
+      (entry) => entry.draftId === draftId && entry.status === 'needs_review'
+    );
+    if (!job) return draftFailure('INVALID_STATE', 'Chỉ xử lý được lịch đang cần kiểm tra.');
+    const account = (await accounts.listAccounts(actor, workspaceId)).find(
+      (item) => item.accountId === accountId
+    );
+    if (!account) return draftFailure('NOT_FOUND', 'Không tìm thấy tài khoản Threads.');
+    const credentials = await accounts.getPublishingCredentials(actor, workspaceId, accountId);
+    const publication = await options.publisher
+      .getOwnedPublication?.(credentials, outcome.postId, account.username)
+      .catch(() => null);
+    const lastDispatch = [...job.history].reverse().find((entry) => entry.status === 'dispatching');
+    const earliest = Math.floor(Date.parse(lastDispatch?.at ?? job.publishAt) / 1000) * 1000;
+    if (!publication || Date.parse(publication.publishedAt) < earliest) {
+      return draftFailure(
+        'INVALID_INPUT',
+        'Không xác minh được bài đã đăng cho lịch và tài khoản Threads này.'
+      );
+    }
+    if (!(await accounts.isOwner(actor, workspaceId))) {
+      return draftFailure('FORBIDDEN', 'Chỉ chủ workspace có thể xác nhận kết quả xuất bản.');
+    }
+    return scheduler.resolveReview(actor.actorId, location, { publication });
   }
 
   async function runWorker() {
@@ -145,6 +190,7 @@ export function createMarketingApp(options: MarketingOptions) {
     attribution,
     scheduler,
     execute,
+    resolvePublication,
     runWorker,
     oauthConfigured: Boolean(options.oauth),
   };

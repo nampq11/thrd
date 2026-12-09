@@ -37,9 +37,22 @@ lấy ID chiến dịch. [Ví dụ tiếng Việt cho Skill + CLI và MCP](../sk
 Tạo một khóa riêng có quyền **Xuất bản (worker)** cho tài khoản cần đăng. Đặt
 `THRD_MARKETING_WORKER_TOKEN` bằng khóa đó và chạy `thrd marketing worker` với
 cùng `THRD_MARKETING_DATA_DIR`. Dùng `--once` để xử lý một lượt các lịch đến hạn.
-Khi lịch hiện **Cần kiểm tra trên Threads**, đối chiếu trên tài khoản trước khi
-đăng lại. Worker giữ lịch sử và dừng gửi lại khi kết quả xuất bản chưa xác định.
+Khi lịch hiện **Cần kiểm tra trên Threads**, chủ workspace mở bản nháp và kiểm
+tra tài khoản. Nếu bài đã đăng, dán liên kết Threads hoặc ID dạng số để ghi nhận
+bài. Nếu đã xác nhận bài chưa đăng, đóng lịch cũ rồi chọn giờ mới. Nếu worker đã
+nhận ID từ Threads, dùng chính bài đó để xác nhận. Lịch sử lưu người và kết quả
+xác nhận. Worker thử lại sau khi kết nối lại hoặc hết hạn mức nếu Meta đã trả lời
+từ chối rõ ràng.
 
-Dùng URL theo dõi trong bản nháp trước khi duyệt. Bảng báo cáo phân biệt phiên
+Để cho trợ lý gửi phản hồi, cấp quyền **Trả lời bài viết** cho đúng tài khoản.
+Gọi `marketing_post_reply` qua MCP hoặc `thrd marketing post.reply` qua CLI
+với `workspaceId`, `accountId`, `threadId` dạng số, `text` và `idempotencyKey`.
+Nếu ứng dụng Meta cần thêm quyền quản lý phản hồi, đặt
+`THRD_MARKETING_REPLY_SCOPES=true` và kết nối lại tài khoản để xin quyền tương ứng.
+Khi chưa rõ một lượt gửi đã thành công, kiểm tra Threads trước khi gửi lại bằng
+khóa idempotency mới.
+
+Dùng URL theo dõi trong bản nháp trước khi duyệt. **Dùng URL theo dõi** cập nhật
+cả trường liên kết và các bản sao của cùng URL trong nội dung bài. Bảng báo cáo phân biệt phiên
 đến, lượt mở app và lần gửi tin đầu thành công.
 [Hợp đồng Betterwithan](BETTERWITHAN_ATTRIBUTION.md) · [Kịch bản nghiệm thu và pilot](MARKETING_PILOT.md)

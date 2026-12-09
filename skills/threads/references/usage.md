@@ -53,3 +53,15 @@ Mở **Kết nối trợ lý** trong workspace để lấy URL dịch vụ, mã 
 - **Missing, expired, or revoked OAuth session:** Ask the user to run `thrd auth login` in their own terminal. Keep credential values and callback URLs out of chat and tool inputs. Recheck `profile` after login; CLI `auth status` is a local check, not proof that Meta accepts the session. For manual-token configurations, ask the user to update the configured credentials locally instead.
 - **Account mismatch:** Stop the write. If MCP reports the session account changed, ask the user to restart it. Recheck the profile and get fresh confirmation if the account differs from the one that was approved.
 - **Write outcome unclear:** Stay on the same interface. Check recent posts for a publish, or the target's replies for a reply. If you cannot verify the result, report it as uncertain. Do not retry the write or switch interfaces to send it again.
+
+### Trả lời từ workspace marketing
+
+Cần quyền `post.reply` trên tài khoản đã kết nối. `threadId` là ID dạng số của
+bài cần trả lời. Dùng cùng payload và khóa khi thử lại trên CLI hoặc MCP.
+
+```sh
+thrd marketing post.reply --input '{"workspaceId":"workspace-id","accountId":"account-id","threadId":"123456","text":"Cảm ơn bạn!","idempotencyKey":"reply-1"}' --json
+```
+
+Trong MCP, dùng `marketing_post_reply` với cùng tham số. Nếu thrd báo kết quả gửi
+chưa rõ, kiểm tra tài khoản trên Threads trước khi dùng khóa mới.

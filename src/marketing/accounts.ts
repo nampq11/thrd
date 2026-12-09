@@ -536,11 +536,24 @@ export class MarketingAccounts {
   }
 
   async getPublishingCredentials(actor: MarketingActor, workspaceId: string, accountId: string) {
+    return this.getWriteCredentials(actor, workspaceId, accountId, 'post.publish');
+  }
+
+  async getReplyCredentials(actor: MarketingActor, workspaceId: string, accountId: string) {
+    return this.getWriteCredentials(actor, workspaceId, accountId, 'post.reply');
+  }
+
+  private async getWriteCredentials(
+    actor: MarketingActor,
+    workspaceId: string,
+    accountId: string,
+    permission: 'post.publish' | 'post.reply'
+  ) {
     return this.read((state) => {
-      if (!this.authorizeIn(state, actor, workspaceId, accountId, 'post.publish')) {
+      if (!this.authorizeIn(state, actor, workspaceId, accountId, permission)) {
         throw new MarketingAccessError(
           'FORBIDDEN',
-          'Bạn không có quyền đăng bài cho tài khoản này.'
+          'Bạn không có quyền thực hiện thao tác này trên tài khoản Threads.'
         );
       }
       const account = findAccount(state, workspaceId, accountId);

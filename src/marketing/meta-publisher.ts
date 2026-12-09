@@ -32,6 +32,27 @@ const publicationResponse = idResponse.extend({
 });
 const graphErrorResponse = z.object({ error: z.object({ code: z.number() }) });
 
+const publicationFields = 'id,permalink,timestamp';
+const threadLinkPattern =
+  /^https:\/\/(?:www\.)?threads\.(?:com|net)\/@([a-z0-9_.]+)\/post\/([a-z0-9_-]+)\/?(?:[?#].*)?$/i;
+const recentPosts = z.object({
+  data: z.array(publicationResponse),
+  paging: z
+    .object({
+      next: z.string().optional(),
+      cursors: z.object({ after: z.string().min(1).optional() }).optional(),
+    })
+    .optional(),
+});
+
+function toPublication(post: z.infer<typeof publicationResponse>): ThreadsPublication {
+  return {
+    threadsPostId: post.id,
+    permalink: post.permalink,
+    publishedAt: new Date(post.timestamp).toISOString(),
+  };
+}
+
 export class MetaThreadsPublisher implements ThreadsPublisher {
   constructor(private readonly fetcher: typeof fetch = fetch) {}
 
@@ -67,6 +88,17 @@ export class MetaThreadsPublisher implements ThreadsPublisher {
     return idResponse.parse(data).id;
   }
 
+  async createReplyContainer(credentials: PublishingCredentials, threadId: string, text: string) {
+    const body = new URLSearchParams({
+      media_type: 'TEXT',
+      reply_to_id: graphId.parse(threadId),
+      text,
+      auto_publish_text: 'false',
+    });
+    const data = await this.request(credentials, `${credentials.userId}/threads`, {}, body);
+    return idResponse.parse(data).id;
+  }
+
   async getContainerStatus(credentials: PublishingCredentials, containerId: string) {
     const data = await this.request(credentials, graphId.parse(containerId), { fields: 'status' });
     return containerResponse.parse(data).status;
@@ -83,14 +115,43 @@ export class MetaThreadsPublisher implements ThreadsPublisher {
     postId: string
   ): Promise<ThreadsPublication> {
     const data = await this.request(credentials, graphId.parse(postId), {
-      fields: 'id,permalink,timestamp',
+      fields: publicationFields,
     });
-    const post = publicationResponse.parse(data);
-    return {
-      threadsPostId: post.id,
-      permalink: post.permalink,
-      publishedAt: new Date(post.timestamp).toISOString(),
-    };
+    return toPublication(publicationResponse.parse(data));
+  }
+
+  async getOwnedPublication(
+    credentials: PublishingCredentials,
+    reference: string,
+    username: string
+  ) {
+    if (graphId.safeParse(reference).success) {
+      const data = await this.request(credentials, reference, {
+        fields: `${publicationFields},username`,
+      });
+      const post = publicationResponse.extend({ username: z.string().min(1) }).parse(data);
+      return post.id === reference && post.username.toLowerCase() === username.toLowerCase()
+        ? toPublication(post)
+        : null;
+    }
+    const link = threadLinkPattern.exec(reference);
+    if (link?.[1].toLowerCase() !== username.toLowerCase()) return null;
+    const shortcode = link[2];
+    let after: string | undefined;
+    for (let page = 0; page < 5; page++) {
+      const data = await this.request(credentials, `${credentials.userId}/threads`, {
+        fields: publicationFields,
+        limit: '100',
+        ...(after && { after }),
+      });
+      const { data: posts, paging } = recentPosts.parse(data);
+      const post = posts.find((item) => threadLinkPattern.exec(item.permalink)?.[2] === shortcode);
+      if (post) return toPublication(post);
+      const cursor = paging?.cursors?.after;
+      if (!paging?.next || !cursor || cursor === after) break;
+      after = cursor;
+    }
+    return null;
   }
 
   async reconcile(credentials: PublishingCredentials, containerId: string) {
@@ -98,9 +159,10 @@ export class MetaThreadsPublisher implements ThreadsPublisher {
     if (status === 'ERROR' || status === 'EXPIRED') {
       return { status: 'terminal_unpublished' as const };
     }
-    // Meta's container status returns the container ID, not the post ID. PUBLISHED and FINISHED
-    // cannot safely identify this post after a lost publish response.
-    return { status: 'unknown' as const };
+    // The container status can prove publication without returning the post ID.
+    return {
+      status: status === 'PUBLISHED' ? ('published_unidentified' as const) : ('unknown' as const),
+    };
   }
 
   private async request(
@@ -124,8 +186,13 @@ export class MetaThreadsPublisher implements ThreadsPublisher {
 
     const error = graphErrorResponse.safeParse(data);
     const code = error.success ? error.data.error.code : undefined;
-    if (response.status === 401 || code === 190) throw new PublishingError('reconnect');
-    if (response.status === 429 || (code !== undefined && [4, 17, 32, 613].includes(code))) {
+    const clientRejection = response.status >= 400 && response.status < 500;
+    if (response.status === 401 || (clientRejection && code === 190))
+      throw new PublishingError('reconnect');
+    if (
+      response.status === 429 ||
+      (clientRejection && code !== undefined && [4, 17, 32, 613].includes(code))
+    ) {
       throw new PublishingError('quota');
     }
     throw new PublishingError('unavailable');

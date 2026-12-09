@@ -76,7 +76,10 @@ export async function runMarketingRuntime(
     throw new Error('Set both THREADS_APP_ID and THREADS_APP_SECRET to enable OAuth.');
   const oauth =
     appId && appSecret
-      ? createMarketingOAuth({ appId, appSecret, redirectUri: `${origin}/oauth/threads/callback` })
+      ? createMarketingOAuth(
+          { appId, appSecret, redirectUri: `${origin}/oauth/threads/callback` },
+          { includeReplyScopes: env.THRD_MARKETING_REPLY_SCOPES === 'true' }
+        )
       : undefined;
   const app = createMarketingApp({
     directory,

@@ -84,3 +84,24 @@ export function readAttributionHandoff(url: URL): AttributionHandoff | null {
     ? { ...post, visitId: visit.data, language }
     : null;
 }
+
+/** Replace links to the selected landing page, leaving other destinations intact. */
+export function replaceLandingLinks(text: string, trackedUrl: string, post: TrackedPost): string {
+  return text.replace(/https?:\/\/[^\s<>"`]+/giu, (match) => {
+    // Preserve trailing prose punctuation when a shorter spelling resolves to the same link.
+    let candidate = match;
+    let matchedLength: number | undefined;
+    for (let suffix = 0; candidate && suffix <= 8; suffix++) {
+      try {
+        if (marketingLandingLink(new URL(candidate), post) === trackedUrl) {
+          matchedLength = candidate.length;
+        }
+      } catch {
+        // A malformed fragment is ordinary post text.
+      }
+      if (!/[.!?,;:'\])}。？！、，；]$/u.test(candidate)) break;
+      candidate = candidate.slice(0, -1);
+    }
+    return matchedLength === undefined ? match : trackedUrl + match.slice(matchedLength);
+  });
+}

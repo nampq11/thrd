@@ -11,8 +11,22 @@ import {
 const id = MarketingWorkspaceSchema.shape.id;
 const accountScope = MarketingAccountSchema.pick({ workspaceId: true, accountId: true }).shape;
 
+export const MarketingReplySchema = z.object({
+  operation: z.literal('post.reply'),
+  ...accountScope,
+  idempotencyKey: id.max(128),
+  threadId: z.string().regex(/^\d{1,40}$/),
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(1000)
+    .refine((value) => [...value].length <= 500, 'Replies may contain up to 500 characters'),
+});
+
 export const MarketingOperationSchema = z.discriminatedUnion('operation', [
   ...MarketingMutationSchema.options,
+  MarketingReplySchema,
   z.object({ operation: z.literal('workspace.status'), ...accountScope }),
   z.object({ operation: z.literal('draft.read'), ...accountScope, draftId: id }),
   z.object({ operation: z.literal('draft.list'), ...accountScope }),
@@ -44,6 +58,7 @@ const descriptions: Record<Exclude<MarketingOperationName, 'post.publish'>, stri
   'draft.schedule': 'Schedule or reschedule the approved draft by UTC instant and IANA time zone',
   'draft.cancelSchedule': 'Cancel an existing schedule at the expected draft revision',
   'report.read': 'Read aggregate marketing results for a Threads account or campaign',
+  'post.reply': 'Publish a reply from a connected account with explicit reply permission',
 };
 
 function toolArguments(request: z.AnyZodObject) {

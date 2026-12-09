@@ -32,9 +32,19 @@ it.each(['CLI', 'MCP'] as const)(
     const publicOrigin = 'http://127.0.0.1';
     let clock = new Date('2026-12-09T06:00:00Z');
     const published = vi.fn(async () => 'post-1');
+    const createReplyContainer = vi.fn(async () => 'reply-container');
     const publisher: ScheduledPublisher = {
       hasQuota: async () => true,
       createContainer: async () => 'container-1',
+      createReplyContainer,
+      getOwnedPublication: async (_credentials, reference, username) =>
+        reference === '789' && username === 'an_pilot'
+          ? {
+              threadsPostId: '789',
+              permalink: 'https://www.threads.com/@an_pilot/post/reviewed',
+              publishedAt: clock.toISOString(),
+            }
+          : null,
       getContainerStatus: async () => 'FINISHED',
       publish: published,
       getPublication: async (credentials, id) => ({
@@ -153,7 +163,8 @@ it.each(['CLI', 'MCP'] as const)(
         entryPoint === 'CLI' ? cli('draft.create', input(n)) : call('draft_create', input(n));
       const first = await create(1);
       expect(await create(1)).toEqual(first);
-      expect(await create(2)).toMatchObject({ ok: true });
+      const second = await create(2);
+      expect(second).toMatchObject({ ok: true });
       expect(await create(3)).toMatchObject({ ok: true });
       const { draftId } = first.draft as MarketingDraft;
       const draftPath = `${draftsPath}/${draftId}`;
@@ -230,6 +241,51 @@ it.each(['CLI', 'MCP'] as const)(
         schedule: { publishAt: '2026-12-09T13:00:00.000Z', timeZone: 'Asia/Ho_Chi_Minh' },
       });
 
+      const reply = {
+        ...scope,
+        idempotencyKey: 'reply-test',
+        threadId: '12345',
+        text: 'Cảm ơn bạn!',
+      };
+      if (entryPoint === 'MCP') {
+        expect(await call('post_reply', reply)).toMatchObject({ error: { code: 'FORBIDDEN' } });
+        expect(await cli('post.reply', reply)).toMatchObject({ error: { code: 'FORBIDDEN' } });
+        expect(createReplyContainer).not.toHaveBeenCalled();
+        const owner = await app.accounts.authenticate(cookie.split('=')[1]);
+        if (!owner) throw new Error('Missing owner session');
+        const actor = await app.accounts.authenticate(agentToken);
+        if (!actor) throw new Error('Missing assistant token');
+        await app.accounts.setAgentPermissions(owner, workspaceId, actor.actorId, [
+          'draft.read',
+          'post.reply',
+        ]);
+        expect(await call('post_reply', { ...reply, accountId: 'another-account' })).toMatchObject({
+          error: { code: 'FORBIDDEN' },
+        });
+        expect(await call('post_reply', reply)).toMatchObject({
+          ok: true,
+          reply: { id: 'post-1' },
+        });
+        expect(await cli('post.reply', reply)).toMatchObject({ ok: true, reply: { id: 'post-1' } });
+        expect(createReplyContainer).toHaveBeenCalledTimes(1);
+        expect(createReplyContainer).toHaveBeenCalledWith(
+          { userId: 'an', accessToken: 'test-meta-token' },
+          '12345',
+          'Cảm ơn bạn!'
+        );
+        expect(published).toHaveBeenCalledTimes(1);
+        published.mockRejectedValueOnce(new Error('reply publish timed out'));
+        const uncertain = { ...reply, idempotencyKey: 'reply-timeout' };
+        expect(await call('post_reply', uncertain)).toMatchObject({
+          error: { code: 'INVALID_STATE' },
+        });
+        expect(await cli('post.reply', uncertain)).toMatchObject({
+          error: { code: 'INVALID_STATE' },
+        });
+        expect(published).toHaveBeenCalledTimes(2);
+        published.mockClear();
+      }
+
       const assistant = await (await web(`${base}/assistant`)).text();
       expect(
         (
@@ -253,6 +309,47 @@ it.each(['CLI', 'MCP'] as const)(
       ]);
       expect(published).toHaveBeenCalledTimes(1);
       expect(await (await web(draftPath)).text()).toContain('Xem bài trên Threads (post-1)');
+      if (entryPoint === 'MCP') {
+        expect(await call('post_reply', reply)).toMatchObject({
+          error: { code: 'UNAUTHENTICATED' },
+        });
+      }
+      const secondPath = `${draftsPath}/${(second.draft as MarketingDraft).draftId}`;
+      const reviewForm = (
+        intent: string,
+        expectedRevision: string,
+        extra: Record<string, string> = {}
+      ) =>
+        web(secondPath, {
+          csrf,
+          intent,
+          expectedRevision,
+          idempotencyKey: `review-${intent}`,
+          ...extra,
+        });
+      expect((await reviewForm('approve', '1')).status).toBe(303);
+      expect((await reviewForm('schedule', '2', { publishAt: '2026-12-09T20:01' })).status).toBe(
+        303
+      );
+      clock = new Date('2026-12-09T13:01:00Z');
+      published.mockRejectedValueOnce(new Error('publish timed out'));
+      expect(await workers[0].runWorker()).toBe(1);
+      const review = await (await web(secondPath)).text();
+      expect(review).toContain('Cần kiểm tra trên Threads');
+      expect(review).not.toContain('Hủy lịch');
+      if (entryPoint === 'CLI') {
+        expect((await reviewForm('confirm-published', '3', { postId: '999' })).status).toBe(400);
+        expect((await reviewForm('confirm-published', '3', { postId: '789' })).status).toBe(303);
+        expect(await (await web(secondPath)).text()).toContain('Xem bài trên Threads (789)');
+      } else {
+        expect((await reviewForm('confirm-unpublished', '3')).status).toBe(400);
+        expect(
+          (await reviewForm('confirm-unpublished', '3', { checkedThreads: 'yes' })).status
+        ).toBe(303);
+        expect(await (await web(secondPath)).text()).toContain('Đã duyệt');
+      }
+      expect(await workers[0].runWorker()).toBe(0);
+      expect(published).toHaveBeenCalledTimes(2);
     } finally {
       await transport?.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));

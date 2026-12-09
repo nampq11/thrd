@@ -183,6 +183,90 @@ describe('publishing schedule and worker', () => {
     expect(publisher.publish).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { reason: 'reconnect', status: 'reconnecting', delay: 1_000 },
+    { reason: 'quota', status: 'retrying', delay: 15_000 },
+  ] as const)(
+    'retries a rejected publish after $reason without locking the draft',
+    async ({ reason, status, delay }) => {
+      await schedule();
+      publisher.publish.mockRejectedValueOnce(new PublishingError(reason));
+      await scheduler.runDue('worker');
+      expect((await history())[0]).toMatchObject({ status, containerId: '4567' });
+      expect((await history())[0].dispatchStarted).toBeUndefined();
+      expect(publisher.reconcile).not.toHaveBeenCalled();
+      clock += delay;
+      await new SchedulerService(store, options).runDue('worker');
+      expect((await history())[0].status).toBe('published');
+      expect(publisher.createContainer).toHaveBeenCalledTimes(1);
+      expect(publisher.publish).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it.each(['published', 'unpublished'] as const)(
+    'records a manual %s decision without sending another publish command',
+    async (outcome) => {
+      await schedule();
+      publisher.publish.mockRejectedValueOnce(new Error('timeout'));
+      await scheduler.runDue('worker');
+      const decision =
+        outcome === 'published' ? { publication } : { confirmedUnpublished: true as const };
+      expect(
+        await scheduler.resolveReview('worker', { ...location, expectedRevision: 3 }, decision)
+      ).toMatchObject({ error: { code: 'FORBIDDEN' } });
+      expect(
+        await scheduler.resolveReview('marketer', { ...location, expectedRevision: 2 }, decision)
+      ).toMatchObject({ error: { code: 'REVISION_CONFLICT' } });
+      expect(
+        await scheduler.resolveReview('marketer', { ...location, expectedRevision: 3 }, decision)
+      ).toMatchObject({
+        ok: true,
+        draft: { revision: 4, status: outcome === 'published' ? 'published' : 'approved' },
+      });
+      expect((await history())[0].history.at(-1)).toMatchObject({
+        reason: `manually_confirmed_${outcome === 'published' ? 'publication' : 'unpublished'}`,
+        actorId: 'marketer',
+      });
+      expect(await scheduler.runDue('worker')).toBe(0);
+      if (outcome === 'unpublished') {
+        const retry = {
+          ...request,
+          expectedRevision: 4,
+          idempotencyKey: 'manual-new-schedule',
+          schedule: { ...request.schedule, publishAt: new Date(clock + 60000).toISOString() },
+        };
+        expect(await scheduler.mutate('marketer', retry)).toMatchObject({
+          ok: true,
+          draft: { status: 'scheduled', revision: 5 },
+        });
+        expect((await history())[0].status).toBe('canceled');
+      }
+      expect(publisher.publish).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('requires a post reference when Meta already confirmed publication', async () => {
+    await schedule();
+    publisher.publish.mockRejectedValueOnce(new Error('timeout'));
+    publisher.reconcile.mockResolvedValueOnce({ status: 'published_unidentified' });
+    await scheduler.runDue('worker');
+    expect((await history())[0].history.at(-1)).toMatchObject({ reason: 'published_id_unknown' });
+    expect(
+      await scheduler.resolveReview(
+        'marketer',
+        { ...location, expectedRevision: 3 },
+        { confirmedUnpublished: true }
+      )
+    ).toMatchObject({ error: { code: 'INVALID_STATE' } });
+    expect(
+      await scheduler.resolveReview(
+        'marketer',
+        { ...location, expectedRevision: 3 },
+        { publication }
+      )
+    ).toMatchObject({ ok: true, draft: { status: 'published' } });
+  });
+
   it('resumes metadata lookup with the saved ID after restart without republishing', async () => {
     await schedule();
     publisher.getPublication.mockRejectedValueOnce(new Error('timeout'));

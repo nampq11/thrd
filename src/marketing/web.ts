@@ -9,6 +9,7 @@ import {
 } from '../types/marketing.js';
 import { MarketingAccessError, type MarketingActor, type MarketingPermission } from './accounts.js';
 import type { MarketingApp } from './app.js';
+import { replaceLandingLinks } from './attribution-link.js';
 import { AttributionConfigError } from './attribution.js';
 import { parseDraftForm, renderDraftForm, renderDraftPreview } from './draft-view.js';
 import {
@@ -33,7 +34,7 @@ import {
 } from './page.js';
 import { parseProfileForm, renderProfileForm, renderProfileStartForm } from './profile-form.js';
 import { ProfileError, reviewProfile } from './profiles.js';
-import { resolveLocalPublishAt } from './scheduler.js';
+import { requiresPublicationReference, resolveLocalPublishAt } from './scheduler.js';
 
 const byCode: Record<string, number> = {
   INVALID_INPUT: 400,
@@ -395,6 +396,17 @@ async function accountPage(
           })
         );
         break;
+      case 'confirm-published':
+        check(
+          await app.resolvePublication(actor, update, { postId: (form.get('postId') ?? '').trim() })
+        );
+        break;
+      case 'confirm-unpublished':
+        if (form.get('checkedThreads') !== 'yes') {
+          throw new HttpError(400, 'Xác nhận đã kiểm tra tài khoản Threads trước khi đóng lịch.');
+        }
+        check(await app.resolvePublication(actor, update, { confirmedUnpublished: true }));
+        break;
       case 'track': {
         const { draft } = check(await app.drafts.get(actor.actorId, { ...scope, draftId }));
         const linkUrl = await app.attribution.trackingUrl(workspaceId, accountId, draftId);
@@ -405,7 +417,11 @@ async function accountPage(
             ...update,
             operation: 'draft.edit',
             profile: draft.profile,
-            content: { ...draft.content, linkUrl },
+            content: {
+              ...draft.content,
+              linkUrl,
+              text: replaceLandingLinks(draft.content.text, linkUrl, draft),
+            },
           })
         );
         break;
@@ -418,13 +434,17 @@ async function accountPage(
   }
   const campaigns = check(await app.drafts.listCampaigns(actor.actorId, { workspaceId })).campaigns;
   const profiles = await app.profiles.list(workspaceId);
+  const accountJobs = await app.scheduler.list(actor.actorId, scope);
   if (!draftId) {
+    const reviewIds = new Set(
+      accountJobs.filter((job) => job.status === 'needs_review').map((job) => job.draftId)
+    );
     const { drafts } = check(await app.drafts.list(actor.actorId, scope));
     const rows = await Promise.all(
       drafts.map(async (draft) => {
         const outdated =
           draft.profile && (await app.profiles.isOutdated(workspaceId, draft.profile));
-        return `<a href="${path}/${e(draft.draftId)}">${e(draft.content.objective)}</a> · ${draftLabels[draft.status]}${outdated ? ' · Hồ sơ đã có phiên bản mới' : ''}`;
+        return `<a href="${path}/${e(draft.draftId)}">${e(draft.content.objective)}</a> · ${reviewIds.has(draft.draftId) ? jobLabels.needs_review : draftLabels[draft.status]}${outdated ? ' · Hồ sơ đã có phiên bản mới' : ''}`;
       })
     );
     html(
@@ -436,9 +456,8 @@ async function accountPage(
     return;
   }
   const { draft } = check(await app.drafts.get(actor.actorId, { ...scope, draftId }));
-  const jobs = (await app.scheduler.list(actor.actorId, scope)).filter(
-    (job) => job.draftId === draftId
-  );
+  const jobs = accountJobs.filter((job) => job.draftId === draftId);
+  const reviewJob = jobs.find((job) => job.status === 'needs_review');
   const tracking = await app.attribution.trackingUrl(workspaceId, accountId, draftId);
   const canEdit =
     draft.status !== 'published' &&
@@ -459,6 +478,7 @@ async function accountPage(
     );
   }
   if (
+    !reviewJob &&
     (draft.status === 'approved' || draft.status === 'scheduled') &&
     (await app.accounts.authorize(actor, workspaceId, accountId, 'draft.schedule'))
   ) {
@@ -478,15 +498,33 @@ async function accountPage(
         )
       );
   }
+  if (reviewJob && (await app.accounts.isOwner(actor, workspaceId))) {
+    controls.push(
+      postForm(
+        action,
+        csrf,
+        `${requestFields()}${field('Liên kết hoặc ID bài đã đăng trên Threads', 'postId', 'text', reviewJob.threadsPostId ?? '')}<button name="intent" value="confirm-published">Xác nhận đã đăng</button>`
+      )
+    );
+    if (!requiresPublicationReference(reviewJob)) {
+      controls.push(
+        postForm(
+          action,
+          csrf,
+          `${requestFields()}<label><span><input type="checkbox" name="checkedThreads" value="yes" required> Tôi đã kiểm tra tài khoản Threads và xác nhận bài chưa đăng.</span></label><button class="secondary" name="intent" value="confirm-unpublished">Đóng lịch để hẹn lại</button>`
+        )
+      );
+    }
+  }
   const metadata = draftMetadata(draft);
   const outdated = draft.profile && (await app.profiles.isOutdated(workspaceId, draft.profile));
   const trackingBlock = tracking
-    ? `<p>Mã theo dõi <code>${e(tracking)}</code></p>${tracking !== draft.content.linkUrl && canEdit ? postForm(action, csrf, `${requestFields()}<button class="secondary" name="intent" value="track">Dùng URL theo dõi</button>`) : ''}`
+    ? `<p>Mã theo dõi <code>${e(tracking)}</code></p>${canEdit && !reviewJob && (tracking !== draft.content.linkUrl || replaceLandingLinks(draft.content.text, tracking, draft) !== draft.content.text) ? postForm(action, csrf, `${requestFields()}<button class="secondary" name="intent" value="track">Dùng URL theo dõi</button>`) : ''}`
     : '';
   html(
     res,
     draft.content.objective,
-    `${nav}<section><h2>Xem trước · Phiên bản ${draft.revision}</h2><p><strong>@${e(account.username)}</strong> · ${draftLabels[draft.status]}</p>${outdated ? '<p>Hồ sơ sản phẩm đã có phiên bản mới. Kiểm tra nội dung trước khi đăng.</p>' : ''}${renderDraftPreview(draft)}${metadata}${trackingBlock}${controls.join('')}</section>${
+    `${nav}<section><h2>Xem trước · Phiên bản ${draft.revision}</h2><p><strong>@${e(account.username)}</strong> · ${reviewJob ? jobLabels.needs_review : draftLabels[draft.status]}</p>${outdated ? '<p>Hồ sơ sản phẩm đã có phiên bản mới. Kiểm tra nội dung trước khi đăng.</p>' : ''}${renderDraftPreview(draft)}${metadata}${trackingBlock}${controls.join('')}</section>${
       jobs.length
         ? `<section><h2>Lịch sử xuất bản</h2>${itemList(
             jobs.map(
@@ -496,7 +534,7 @@ async function accountPage(
             ''
           )}</section>`
         : ''
-    }${canEdit ? `<section><h2>Sửa bản nháp</h2>${renderDraftForm({ action, csrf, campaigns, profiles, draft })}</section>` : ''}`,
+    }${canEdit && !reviewJob ? `<section><h2>Sửa bản nháp</h2>${renderDraftForm({ action, csrf, campaigns, profiles, draft })}</section>` : ''}`,
     csrf
   );
 }
