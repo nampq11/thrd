@@ -310,19 +310,41 @@ describe('marketing inbox', () => {
     const inbox = service(sourceWithMentions(entry('501'), entry('502')));
     await inbox.execute(owner, { ...scope, operation: 'inbox.sync' });
     const request = { ...scope, idempotencyKey: 'first-reply', text: 'Cảm ơn bạn!' };
-    const first = await inbox.replyThread(agentActor, {
+    let containerStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      containerStarted = resolve;
+    });
+    let releaseContainer!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      releaseContainer = resolve;
+    });
+    createReplyContainer.mockImplementationOnce(async () => {
+      containerStarted();
+      await blocked;
+      return '810';
+    });
+    const sending = inbox.replyThread(agentActor, {
       ...request,
       operation: 'post.reply',
       threadId: '501',
     });
-    expect(first).toMatchObject({ ok: true });
-    const repeated = await inbox.execute(owner, {
+    const retry = {
       ...request,
-      operation: 'inbox.reply',
-      itemId: '501',
+      operation: 'post.reply' as const,
+      threadId: '501',
       idempotencyKey: 'owner-retry',
-    });
-    expect(repeated).toEqual(first);
+    };
+    await started;
+    try {
+      expect(await inbox.replyThread(owner, retry)).toMatchObject({
+        error: { code: 'INVALID_STATE' },
+      });
+    } finally {
+      releaseContainer();
+    }
+    const first = await sending;
+    expect(first).toMatchObject({ ok: true });
+    expect(await inbox.replyThread(owner, retry)).toEqual(first);
     expect(publish).toHaveBeenCalledTimes(1);
     expect(
       await inbox.replyThread(agentActor, { ...request, operation: 'post.reply', threadId: '502' })

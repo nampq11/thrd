@@ -299,8 +299,9 @@ export class InboxService {
       if (error instanceof MarketingAccessError) return draftFailure(error.code, error.message);
       throw error;
     }
+    const inboxReply = item ? (requireItem || !item.replyId ? 'first' : 'retry') : undefined;
     const result = await this.replies.reply(actor, request, {
-      fromInbox: Boolean(item && (requireItem || !item.replyId)),
+      inboxReply,
       verifyTarget: async () => {
         await this.checkReplyItem(actor, request, requireItem);
       },

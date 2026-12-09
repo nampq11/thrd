@@ -28,18 +28,24 @@ export class MarketingReplies {
   async reply(
     actor: MarketingActor,
     request: ReplyRequest,
-    options: { fromInbox?: boolean; verifyTarget?: () => Promise<void> } = {}
+    options: { inboxReply?: 'first' | 'retry'; verifyTarget?: () => Promise<void> } = {}
   ) {
     const { workspaceId, accountId, idempotencyKey, threadId, text } = request;
     if (!(await this.accounts.authorize(actor, workspaceId, accountId, 'post.reply'))) {
       return draftFailure('FORBIDDEN', 'Bạn không có quyền trả lời từ tài khoản Threads này.');
     }
     const keys = [JSON.stringify([actor.actorId, workspaceId, accountId, idempotencyKey])];
-    if (options.fromInbox) keys.push(JSON.stringify(['inbox', workspaceId, accountId, threadId]));
+    const inboxKey = JSON.stringify(['inbox', workspaceId, accountId, threadId]);
     const fingerprint = createHash('sha256')
       .update(JSON.stringify([threadId, text]))
       .digest('hex');
     const original = await this.section.transact((state) => {
+      if (
+        options.inboxReply === 'first' ||
+        (options.inboxReply === 'retry' && state.replies[inboxKey]?.fingerprint === fingerprint)
+      ) {
+        keys.push(inboxKey);
+      }
       const existing = keys.flatMap((key) => (state.replies[key] ? [state.replies[key]] : []));
       const conflict = existing.find((entry) => entry.fingerprint !== fingerprint);
       if (conflict) return conflict;
