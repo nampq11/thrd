@@ -1,0 +1,741 @@
+import { randomUUID } from 'node:crypto';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { ZodError } from 'zod';
+import {
+  MarketingAccountPermissionSchema,
+  type MarketingDraft,
+  type MarketingError,
+  type MarketingWorkspace,
+} from '../types/marketing.js';
+import { MarketingAccessError, type MarketingActor, type MarketingPermission } from './accounts.js';
+import type { MarketingApp } from './app.js';
+import { replaceLandingLinks } from './attribution-link.js';
+import { AttributionConfigError } from './attribution.js';
+import { parseDraftForm, renderDraftForm, renderDraftPreview } from './draft-view.js';
+import {
+  bearer,
+  csrfToken,
+  formBody,
+  HttpError,
+  jsonBody,
+  readSession,
+  redirect,
+  respond,
+  setSession,
+} from './http.js';
+import {
+  accountPath,
+  escapeHtml as e,
+  field,
+  hidden,
+  page,
+  postForm,
+  workspacePath,
+} from './page.js';
+import { parseProfileForm, renderProfileForm, renderProfileStartForm } from './profile-form.js';
+import { ProfileError, reviewProfile } from './profiles.js';
+import { requiresPublicationReference, resolveLocalPublishAt } from './scheduler.js';
+
+const byCode: Record<string, number> = {
+  INVALID_INPUT: 400,
+  UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  INVALID_STATE: 409,
+  IDEMPOTENCY_CONFLICT: 409,
+  REVISION_CONFLICT: 409,
+};
+
+function check<T extends { ok: true }>(result: T | { ok: false; error: MarketingError }): T {
+  if (!result.ok) throw new HttpError(byCode[result.error.code] ?? 400, result.error.message);
+  return result;
+}
+
+function sendJson(res: ServerResponse, data: { ok: boolean; error?: { code: string } }): void {
+  respond(
+    res,
+    data.ok ? 200 : (byCode[data.error?.code ?? ''] ?? 400),
+    'application/json',
+    JSON.stringify(data)
+  );
+}
+
+function html(res: ServerResponse, title: string, body: string, csrf?: string): void {
+  respond(res, 200, 'text/html', page(title, body, csrf));
+}
+
+const draftLabels = {
+  draft: 'Bản nháp',
+  approved: 'Đã duyệt',
+  scheduled: 'Đã hẹn giờ',
+  published: 'Đã đăng',
+};
+const permissionLabels: Record<MarketingPermission, string> = {
+  'draft.read': 'Đọc bản nháp',
+  'draft.create': 'Tạo bản nháp',
+  'draft.edit': 'Sửa bản nháp',
+  'draft.approve': 'Duyệt bản nháp',
+  'draft.schedule': 'Hẹn và hủy lịch',
+  'post.publish': 'Xuất bản (worker)',
+  'post.reply': 'Trả lời bài viết',
+  'report.read': 'Đọc báo cáo',
+};
+const jobLabels = {
+  pending: 'Đang chờ',
+  preparing: 'Đang chuẩn bị',
+  dispatching: 'Đang gửi đến Threads',
+  confirming: 'Đang xác nhận bài đã đăng',
+  retrying: 'Chờ thử lại',
+  reconnecting: 'Cần kết nối lại',
+  needs_review: 'Cần kiểm tra trên Threads',
+  failed: 'Đăng thất bại',
+  published: 'Đã đăng',
+  canceled: 'Đã hủy',
+};
+const defaultGrants: MarketingPermission[] = ['draft.read', 'draft.create', 'draft.edit'];
+
+function permissionFields(grants: MarketingPermission[]): string {
+  return `<fieldset><legend>Quyền trên tài khoản này</legend>${MarketingAccountPermissionSchema.options
+    .map(
+      (permission) =>
+        `<label><span><input type="checkbox" name="permission" value="${permission}"${grants.includes(permission) ? ' checked' : ''}> ${permissionLabels[permission]}</span></label>`
+    )
+    .join('')}</fieldset>`;
+}
+
+function readPermissions(form: URLSearchParams): MarketingPermission[] {
+  return form.getAll('permission').map((value) => MarketingAccountPermissionSchema.parse(value));
+}
+
+function itemList(items: string[], fallback: string): string {
+  return items.length
+    ? `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>`
+    : `<p>${e(fallback)}</p>`;
+}
+
+interface WebContext {
+  app: MarketingApp;
+  actor: MarketingActor;
+  res: ServerResponse;
+  origin: string;
+  csrf: string;
+  workspace: MarketingWorkspace;
+  form?: URLSearchParams;
+  query: URLSearchParams;
+}
+
+async function workspacePage(ctx: WebContext, route: string | undefined): Promise<void> {
+  const { app, actor, res, origin, csrf, workspace, form, query } = ctx;
+  const { id: workspaceId } = workspace;
+  const base = workspacePath(workspaceId);
+  const owner = await app.accounts.isOwner(actor, workspaceId);
+  const accounts = await app.accounts.listAccounts(actor, workspaceId);
+  if (route === 'connect') {
+    if (!form) throw new HttpError(405, 'Hãy bắt đầu kết nối từ trang không gian làm việc.');
+    redirect(
+      res,
+      await app.accounts.beginConnection(actor, workspaceId, form.get('accountId') || undefined)
+    );
+    return;
+  }
+  if (route === 'profiles') {
+    if (!owner) throw new HttpError(403, 'Chỉ chủ không gian làm việc có thể sửa hồ sơ.');
+    if (form) {
+      await app.profiles.confirm(workspaceId, actor.actorId, parseProfileForm(form));
+      redirect(res, `${base}/profiles`);
+      return;
+    }
+    const path = `${base}/profiles`;
+    const profiles = await app.profiles.list(workspaceId);
+    const profileId = query.get('profile');
+    const profile = profileId ? await app.profiles.get(workspaceId, profileId) : undefined;
+    if (profileId && !profile) throw new HttpError(404, 'Không tìm thấy hồ sơ.');
+    const values = profile?.content ?? reviewProfile(query.get('sourceUrl') ?? undefined);
+    html(
+      res,
+      'Hồ sơ sản phẩm',
+      `<nav><a href="${base}">${e(workspace.name)}</a></nav>${itemList(
+        profiles.map(
+          (item) =>
+            `<a href="${path}?profile=${encodeURIComponent(item.profileId)}">${e(item.content.name)}</a> · Phiên bản ${item.version}`
+        ),
+        'Chưa có hồ sơ đã xác nhận.'
+      )}${renderProfileStartForm(path)}${renderProfileForm({ action: path, csrf, values, profile })}`,
+      csrf
+    );
+    return;
+  }
+  if (route === 'assistant') {
+    if (!owner) throw new HttpError(403, 'Chỉ chủ không gian làm việc có thể quản lý trợ lý.');
+    const action = `${base}/assistant`;
+    if (form) {
+      const agentId = form.get('agentId') ?? '';
+      switch (form.get('intent')) {
+        case 'create': {
+          const accountId = form.get('accountId') ?? '';
+          const agent = await app.accounts.createAgent(
+            actor,
+            workspaceId,
+            accountId,
+            form.get('name') ?? '',
+            readPermissions(form)
+          );
+          const checkInput = JSON.stringify({ workspaceId, accountId });
+          html(
+            res,
+            'Kết nối trợ lý',
+            `<p>Lưu khóa này. Trang chỉ hiển thị khóa một lần.</p><pre>${e(agent.credential)}</pre><h2>MCP</h2><p>Chạy <code>thrd marketing mcp</code>. Sau khi kết nối, gọi <code>marketing_workspace_status</code> với tham số dưới đây để kiểm tra tài khoản, quyền và ID chiến dịch.</p><pre>${e(checkInput)}</pre><h2>Agent Skill + CLI</h2><p>Cài skill Threads, rồi dùng cùng biến môi trường để kiểm tra quyền.</p><pre>export THRD_MARKETING_URL=${e(origin)}
+export THRD_MARKETING_TOKEN=${e(agent.credential)}
+thrd marketing workspace.status --input '${e(checkInput)}' --json</pre><p><a href="${action}">Quản lý trợ lý</a></p>`,
+            csrf
+          );
+          return;
+        }
+        case 'grants':
+          await app.accounts.setAgentPermissions(
+            actor,
+            workspaceId,
+            agentId,
+            readPermissions(form)
+          );
+          break;
+        case 'revoke':
+          await app.accounts.revokeAgent(actor, workspaceId, agentId);
+          break;
+        default:
+          throw new HttpError(400, 'Thao tác trợ lý không hợp lệ.');
+      }
+      redirect(res, action);
+      return;
+    }
+    const agents = await app.accounts.listAgents(actor, workspaceId);
+    const options = accounts
+      .map((account) => `<option value="${e(account.accountId)}">@${e(account.username)}</option>`)
+      .join('');
+    const newAgent = options
+      ? postForm(
+          action,
+          csrf,
+          `${field('Tên trợ lý', 'name')}<label>Tài khoản Threads<select name="accountId">${options}</select></label>${permissionFields(defaultGrants)}<button name="intent" value="create">Tạo khóa cho trợ lý</button>`
+        )
+      : '<p>Kết nối tài khoản Threads để cấp khóa cho trợ lý.</p>';
+    html(
+      res,
+      'Kết nối trợ lý',
+      `<nav><a href="${base}">${e(workspace.name)}</a></nav><p>Chọn MCP hoặc cài skill Threads và dùng CLI. Hai cách dùng cùng khóa, không gian làm việc và quyền trên tài khoản đã chọn.</p>${newAgent}${agents.map((agent) => `<article><h2>${e(agent.name)}</h2><p>@${e(accounts.find((account) => account.accountId === agent.accountId)?.username ?? '')}</p>${postForm(action, csrf, `${hidden('agentId', agent.actorId)}${permissionFields(agent.permissions)}<button name="intent" value="grants">Lưu quyền</button><button class="secondary" name="intent" value="revoke">Thu hồi khóa</button>`)}</article>`).join('')}`,
+      csrf
+    );
+    return;
+  }
+  if (route === 'attribution') {
+    if (!owner) throw new HttpError(403, 'Chỉ chủ không gian làm việc có thể cấu hình đo lường.');
+    const action = `${base}/attribution`;
+    if (form) {
+      if (form.get('intent') === 'disconnect') {
+        await app.attribution.disconnect(workspaceId);
+        redirect(res, action);
+      } else {
+        const value = await app.attribution.configure(workspaceId, {
+          landingOrigin: form.get('landingOrigin') ?? '',
+          appOrigin: form.get('appOrigin') ?? '',
+        });
+        html(
+          res,
+          'Khóa gửi sự kiện',
+          `<p>Lưu khóa này vào cấu hình máy chủ Betterwithan. Trang chỉ hiển thị khóa một lần.</p><pre>${e(value.ingestToken)}</pre><p>Địa chỉ nhận sự kiện <code>${e(origin)}/api/marketing/attribution/events</code></p><p><a href="${action}">Quay lại cấu hình</a></p>`,
+          csrf
+        );
+      }
+      return;
+    }
+    const connection = await app.attribution.connection(workspaceId);
+    html(
+      res,
+      'Đo lượt bắt đầu trò chuyện',
+      `<nav><a href="${base}">${e(workspace.name)}</a></nav><p>${connection?.status === 'connected' ? 'Đã kết nối' : 'Chưa kết nối'}</p>${postForm(action, csrf, `${field('Origin trang đích', 'landingOrigin', 'url', connection?.landingOrigin ?? 'https://betterwithan.com')}${field('Origin ứng dụng', 'appOrigin', 'url', connection?.appOrigin ?? 'https://app.betterwithan.com')}<button>${connection ? 'Tạo khóa mới' : 'Tạo khóa gửi sự kiện'}</button>`)}${connection ? postForm(action, csrf, '<button class="secondary" name="intent" value="disconnect">Ngắt kết nối</button>') : ''}`,
+      csrf
+    );
+    return;
+  }
+  if (route) throw new HttpError(404, 'Không tìm thấy trang.');
+  if (form) {
+    check(
+      await app.drafts.createCampaign(actor.actorId, { workspaceId, name: form.get('name') ?? '' })
+    );
+    redirect(res, base);
+    return;
+  }
+  const campaigns = check(await app.drafts.listCampaigns(actor.actorId, { workspaceId })).campaigns;
+  const connect =
+    owner && app.oauthConfigured
+      ? postForm(`${base}/connect`, csrf, '<button>Kết nối Threads</button>')
+      : '';
+  html(
+    res,
+    workspace.name,
+    `<p class="muted">Múi giờ ${e(workspace.timeZone)}</p>${owner ? `<nav><a href="${base}/profiles">Hồ sơ sản phẩm</a><a href="${base}/assistant">Kết nối trợ lý</a><a href="${base}/attribution">Đo lường</a></nav>` : ''}<section><h2>Tài khoản Threads</h2>${itemList(
+      accounts.map((account) => {
+        const url = accountPath(workspaceId, account.accountId);
+        const reconnect =
+          owner && app.oauthConfigured
+            ? postForm(
+                `${base}/connect`,
+                csrf,
+                `${hidden('accountId', account.accountId)}<button class="secondary">Kết nối lại</button>`
+              )
+            : '';
+        return `<strong>@${e(account.username)}</strong> · ${account.connectionStatus === 'connected' ? 'Đã kết nối' : 'Cần kết nối lại'}<nav><a href="${url}/drafts">Bản nháp</a><a href="${url}/report">Báo cáo</a></nav>${reconnect}`;
+      }),
+      'Chưa có tài khoản Threads.'
+    )}${connect}${owner && !app.oauthConfigured ? '<p>Cấu hình ứng dụng Meta trên máy chủ để kết nối Threads.</p>' : ''}</section><section><h2>Chiến dịch</h2>${itemList(
+      campaigns.map((campaign) => `${e(campaign.name)} · <code>${e(campaign.campaignCode)}</code>`),
+      'Chưa có chiến dịch.'
+    )}${owner ? postForm(base, csrf, `${field('Tên chiến dịch', 'name')}<button>Tạo chiến dịch</button>`) : ''}</section>`,
+    csrf
+  );
+}
+
+async function accountPage(
+  ctx: WebContext,
+  accountId: string,
+  route: string,
+  draftId?: string
+): Promise<void> {
+  const { app, actor, res, csrf, workspace, form } = ctx;
+  const workspaceId = workspace.id;
+  const scope = { workspaceId, accountId };
+  const base = accountPath(workspaceId, accountId);
+  const accounts = await app.accounts.listAccounts(actor, workspaceId);
+  const account = accounts.find((entry) => entry.accountId === accountId);
+  if (!account) throw new HttpError(404, 'Không tìm thấy tài khoản Threads.');
+  const nav = `<nav><a href="${workspacePath(workspaceId)}">${e(workspace.name)}</a><a href="${base}/drafts">Bản nháp</a><a href="${base}/report">Báo cáo</a></nav>`;
+  if (route === 'report' && !draftId && !form) {
+    if (!(await app.accounts.authorize(actor, workspaceId, accountId, 'report.read'))) {
+      throw new HttpError(403, 'Bạn không có quyền xem báo cáo cho tài khoản này.');
+    }
+    const report = await app.attribution.report(workspaceId, accountId);
+    const count = (value: number | null) =>
+      value === null
+        ? '—'
+        : e(new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(value));
+    const rows = report.posts.map(
+      (row) =>
+        `<tr><td><a href="${base}/drafts/${e(row.draftId)}">${e(row.postCode)}</a></td><td>${count(row.arrivals)}</td><td>${count(row.openAppClicks)}</td><td>${count(row.firstMessages)}</td><td>${count(row.firstMessagesPer100Arrivals)}</td></tr>`
+    );
+    html(
+      res,
+      'Kết quả theo bài',
+      `${nav}<p>${report.status === 'connected' ? 'Đã kết nối' : 'Chưa kết nối đo lường'}</p>${rows.length ? `<div class="table"><table><thead><tr><th>Mã bài</th><th>Phiên đến</th><th>Lượt mở ứng dụng</th><th>Lần gửi tin đầu</th><th>Lần gửi đầu / 100 phiên đến</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '<p>Chưa có bài trong báo cáo.</p>'}`,
+      csrf
+    );
+    return;
+  }
+  if (route !== 'drafts') throw new HttpError(404, 'Không tìm thấy trang.');
+  const path = `${base}/drafts`;
+  const action = draftId ? `${path}/${encodeURIComponent(draftId)}` : path;
+  if (form) {
+    const intent = form.get('intent');
+    const idempotencyKey = form.get('idempotencyKey') ?? '';
+    if (!draftId && intent === 'create') {
+      const result = check(
+        await app.drafts.mutate(actor.actorId, {
+          ...scope,
+          operation: 'draft.create',
+          idempotencyKey,
+          campaignId: form.get('campaignId') ?? '',
+          ...parseDraftForm(form),
+        })
+      );
+      redirect(res, `${path}/${encodeURIComponent(result.draft.draftId)}`);
+      return;
+    }
+    if (!draftId) throw new HttpError(400, 'Cần chọn bản nháp.');
+    const update = {
+      ...scope,
+      draftId,
+      idempotencyKey,
+      expectedRevision: Number(form.get('expectedRevision')),
+    };
+    switch (intent) {
+      case 'edit':
+        check(
+          await app.drafts.mutate(actor.actorId, {
+            ...update,
+            operation: 'draft.edit',
+            ...parseDraftForm(form),
+          })
+        );
+        break;
+      case 'approve':
+        check(await app.drafts.mutate(actor.actorId, { ...update, operation: 'draft.approve' }));
+        break;
+      case 'schedule': {
+        let publishAt: string;
+        try {
+          publishAt = resolveLocalPublishAt(form.get('publishAt') ?? '', workspace.timeZone);
+        } catch {
+          throw new HttpError(
+            400,
+            'Chọn giờ địa phương hợp lệ và không trùng thời điểm đổi giờ mùa hè.'
+          );
+        }
+        check(
+          await app.scheduler.mutate(actor.actorId, {
+            ...update,
+            operation: 'draft.schedule',
+            schedule: { publishAt, timeZone: workspace.timeZone },
+          })
+        );
+        break;
+      }
+      case 'cancel':
+        check(
+          await app.scheduler.mutate(actor.actorId, {
+            ...update,
+            operation: 'draft.cancelSchedule',
+          })
+        );
+        break;
+      case 'confirm-published':
+        check(
+          await app.resolvePublication(actor, update, { postId: (form.get('postId') ?? '').trim() })
+        );
+        break;
+      case 'confirm-unpublished':
+        if (form.get('checkedThreads') !== 'yes') {
+          throw new HttpError(400, 'Xác nhận đã kiểm tra tài khoản Threads trước khi đóng lịch.');
+        }
+        check(await app.resolvePublication(actor, update, { confirmedUnpublished: true }));
+        break;
+      case 'track': {
+        const { draft } = check(await app.drafts.get(actor.actorId, { ...scope, draftId }));
+        const linkUrl = await app.attribution.trackingUrl(workspaceId, accountId, draftId);
+        if (!linkUrl)
+          throw new HttpError(400, 'Cần URL trang đích đã cấu hình để gắn mã theo dõi.');
+        check(
+          await app.drafts.mutate(actor.actorId, {
+            ...update,
+            operation: 'draft.edit',
+            profile: draft.profile,
+            content: {
+              ...draft.content,
+              linkUrl,
+              text: replaceLandingLinks(draft.content.text, linkUrl, draft),
+            },
+          })
+        );
+        break;
+      }
+      default:
+        throw new HttpError(400, 'Thao tác bản nháp không hợp lệ.');
+    }
+    redirect(res, action);
+    return;
+  }
+  const campaigns = check(await app.drafts.listCampaigns(actor.actorId, { workspaceId })).campaigns;
+  const profiles = await app.profiles.list(workspaceId);
+  const accountJobs = await app.scheduler.list(actor.actorId, scope);
+  if (!draftId) {
+    const reviewIds = new Set(
+      accountJobs.filter((job) => job.status === 'needs_review').map((job) => job.draftId)
+    );
+    const { drafts } = check(await app.drafts.list(actor.actorId, scope));
+    const rows = await Promise.all(
+      drafts.map(async (draft) => {
+        const outdated =
+          draft.profile && (await app.profiles.isOutdated(workspaceId, draft.profile));
+        return `<a href="${path}/${e(draft.draftId)}">${e(draft.content.objective)}</a> · ${reviewIds.has(draft.draftId) ? jobLabels.needs_review : draftLabels[draft.status]}${outdated ? ' · Hồ sơ đã có phiên bản mới' : ''}`;
+      })
+    );
+    html(
+      res,
+      `Bản nháp của @${account.username}`,
+      `${nav}<section><h2>Bài viết</h2>${itemList(rows, 'Chưa có bản nháp.')}</section><section><h2>Soạn bản nháp</h2>${campaigns.length ? renderDraftForm({ action, csrf, campaigns, profiles }) : `<p><a href="${workspacePath(workspaceId)}">Tạo chiến dịch</a> để bắt đầu soạn.</p>`}</section>`,
+      csrf
+    );
+    return;
+  }
+  const { draft } = check(await app.drafts.get(actor.actorId, { ...scope, draftId }));
+  const jobs = accountJobs.filter((job) => job.draftId === draftId);
+  const reviewJob = jobs.find((job) => job.status === 'needs_review');
+  const tracking = await app.attribution.trackingUrl(workspaceId, accountId, draftId);
+  const canEdit =
+    draft.status !== 'published' &&
+    (await app.accounts.authorize(actor, workspaceId, accountId, 'draft.edit'));
+  const requestFields = () =>
+    `${hidden('expectedRevision', draft.revision)}${hidden('idempotencyKey', randomUUID())}`;
+  const controls = [];
+  if (
+    draft.status === 'draft' &&
+    (await app.accounts.authorize(actor, workspaceId, accountId, 'draft.approve'))
+  ) {
+    controls.push(
+      postForm(
+        action,
+        csrf,
+        `${requestFields()}<button name="intent" value="approve">Duyệt phiên bản ${draft.revision}</button>`
+      )
+    );
+  }
+  if (
+    !reviewJob &&
+    (draft.status === 'approved' || draft.status === 'scheduled') &&
+    (await app.accounts.authorize(actor, workspaceId, accountId, 'draft.schedule'))
+  ) {
+    controls.push(
+      postForm(
+        action,
+        csrf,
+        `${requestFields()}${field(`Giờ đăng (${workspace.timeZone})`, 'publishAt', 'datetime-local')}<button name="intent" value="schedule">${draft.status === 'scheduled' ? 'Đổi giờ đăng' : 'Hẹn giờ'}</button>`
+      )
+    );
+    if (draft.status === 'scheduled')
+      controls.push(
+        postForm(
+          action,
+          csrf,
+          `${requestFields()}<button class="secondary" name="intent" value="cancel">Hủy lịch</button>`
+        )
+      );
+  }
+  if (reviewJob && (await app.accounts.isOwner(actor, workspaceId))) {
+    controls.push(
+      postForm(
+        action,
+        csrf,
+        `${requestFields()}${field('Liên kết hoặc ID bài đã đăng trên Threads', 'postId', 'text', reviewJob.threadsPostId ?? '')}<button name="intent" value="confirm-published">Xác nhận đã đăng</button>`
+      )
+    );
+    if (!requiresPublicationReference(reviewJob)) {
+      controls.push(
+        postForm(
+          action,
+          csrf,
+          `${requestFields()}<label><span><input type="checkbox" name="checkedThreads" value="yes" required> Tôi đã kiểm tra tài khoản Threads và xác nhận bài chưa đăng.</span></label><button class="secondary" name="intent" value="confirm-unpublished">Đóng lịch để hẹn lại</button>`
+        )
+      );
+    }
+  }
+  const metadata = draftMetadata(draft);
+  const outdated = draft.profile && (await app.profiles.isOutdated(workspaceId, draft.profile));
+  const trackingBlock = tracking
+    ? `<p>Mã theo dõi <code>${e(tracking)}</code></p>${canEdit && !reviewJob && (tracking !== draft.content.linkUrl || replaceLandingLinks(draft.content.text, tracking, draft) !== draft.content.text) ? postForm(action, csrf, `${requestFields()}<button class="secondary" name="intent" value="track">Dùng URL theo dõi</button>`) : ''}`
+    : '';
+  html(
+    res,
+    draft.content.objective,
+    `${nav}<section><h2>Xem trước · Phiên bản ${draft.revision}</h2><p><strong>@${e(account.username)}</strong> · ${reviewJob ? jobLabels.needs_review : draftLabels[draft.status]}</p>${outdated ? '<p>Hồ sơ sản phẩm đã có phiên bản mới. Kiểm tra nội dung trước khi đăng.</p>' : ''}${renderDraftPreview(draft)}${metadata}${trackingBlock}${controls.join('')}</section>${
+      jobs.length
+        ? `<section><h2>Lịch sử xuất bản</h2>${itemList(
+            jobs.map(
+              (job) =>
+                `${e(formatLocalTime(job.publishAt, job.timeZone))} · ${jobLabels[job.status]}${job.status === 'reconnecting' ? ` · <a href="${workspacePath(workspaceId)}">Kết nối lại tài khoản</a>` : ''}`
+            ),
+            ''
+          )}</section>`
+        : ''
+    }${canEdit && !reviewJob ? `<section><h2>Sửa bản nháp</h2>${renderDraftForm({ action, csrf, campaigns, profiles, draft })}</section>` : ''}`,
+    csrf
+  );
+}
+
+function safeLink(url: string, title: string): string {
+  if (!/^https?:\/\//iu.test(url)) return e(title);
+  return `<a href="${e(url)}" rel="noreferrer">${e(title)}</a>`;
+}
+
+function formatLocalTime(timestamp: string, timeZone: string) {
+  return new Intl.DateTimeFormat('vi-VN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone,
+  }).format(new Date(timestamp));
+}
+
+function draftMetadata(draft: MarketingDraft): string {
+  const schedule =
+    draft.status === 'scheduled' || draft.status === 'published'
+      ? `<p>Giờ đăng ${e(formatLocalTime(draft.schedule.publishAt, draft.schedule.timeZone))} (${e(draft.schedule.timeZone)})</p>`
+      : '';
+  const publication =
+    draft.status === 'published'
+      ? `<p>${safeLink(draft.publication.permalink, `Xem bài trên Threads (${draft.publication.threadsPostId})`)}</p>`
+      : '';
+  return `${schedule}${publication}`;
+}
+
+export function createMarketingServer(app: MarketingApp, origin: string) {
+  const secure = new URL(origin).protocol === 'https:';
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? '/', origin);
+    if (url.origin !== origin) throw new HttpError(400, 'Địa chỉ không hợp lệ.');
+    const path = url.pathname;
+    const method = req.method;
+    if (method !== 'GET' && method !== 'POST')
+      throw new HttpError(405, 'Phương thức không được hỗ trợ.');
+    if (path.startsWith('/api/')) {
+      if (method !== 'POST') throw new HttpError(405, 'Phương thức không được hỗ trợ.');
+      if (path === '/api/marketing/attribution/events') {
+        sendJson(res, await app.attribution.ingest(bearer(req), await jsonBody(req)));
+        return;
+      }
+      if (path !== '/api/marketing/operations')
+        throw new HttpError(404, 'Không tìm thấy thao tác.');
+      const actor = await app.accounts.authenticate(bearer(req));
+      if (actor?.channel !== 'bearer') {
+        sendJson(res, {
+          ok: false,
+          error: { code: 'UNAUTHENTICATED', message: 'Khóa trợ lý không hợp lệ.' },
+        } as { ok: false; error: MarketingError });
+        return;
+      }
+      sendJson(res, await app.execute(actor, await jsonBody(req)));
+      return;
+    }
+    const session = readSession(req);
+    const actor = await app.accounts.authenticate(session);
+    const csrf = session && actor?.channel === 'web' ? csrfToken(session) : '';
+    if (path === '/' && method === 'GET') {
+      if (actor?.channel === 'web') {
+        const workspaces = await app.accounts.listWorkspaces(actor);
+        html(
+          res,
+          'Không gian làm việc',
+          itemList(
+            workspaces.map(
+              (workspace) => `<a href="${workspacePath(workspace.id)}">${e(workspace.name)}</a>`
+            ),
+            'Chưa có không gian làm việc.'
+          ),
+          csrf
+        );
+        return;
+      }
+      html(
+        res,
+        'Đăng nhập',
+        `${postForm('/login', '', `${field('Khóa chủ sở hữu', 'credential', 'password')}<button>Đăng nhập</button>`)}<p><a href="/setup">Tạo không gian làm việc</a></p>`
+      );
+      return;
+    }
+    if (path === '/setup') {
+      if (method === 'GET') {
+        html(
+          res,
+          'Tạo không gian làm việc',
+          postForm(
+            path,
+            '',
+            `${field('Mã thiết lập', 'setupToken', 'password')}${field('Tên không gian làm việc', 'name')}${field('Múi giờ IANA', 'timeZone', 'text', 'Asia/Ho_Chi_Minh')}<button>Tạo không gian làm việc</button>`
+          )
+        );
+        return;
+      }
+      const form = await formBody(req, origin);
+      const { workspace, credential } = await app.accounts.setupWorkspace(
+        form.get('setupToken') ?? '',
+        { name: form.get('name') ?? '', timeZone: form.get('timeZone') ?? '' }
+      );
+      const token = await app.accounts.createWebSession(credential);
+      setSession(res, secure, token);
+      html(
+        res,
+        'Lưu khóa chủ sở hữu',
+        `<p>Dùng khóa này để đăng nhập lại. Trang chỉ hiển thị khóa một lần.</p><pre>${e(credential)}</pre><p><a href="${workspacePath(workspace.id)}">Mở ${e(workspace.name)}</a></p>`,
+        csrfToken(token)
+      );
+      return;
+    }
+    if (path === '/login' && method === 'POST') {
+      const form = await formBody(req, origin);
+      setSession(res, secure, await app.accounts.createWebSession(form.get('credential') ?? ''));
+      redirect(res, '/');
+      return;
+    }
+    if (!session || actor?.channel !== 'web') {
+      redirect(res, '/');
+      return;
+    }
+    if (path === '/logout' && method === 'POST') {
+      await formBody(req, origin, session);
+      await app.accounts.endWebSession(session);
+      setSession(res, secure);
+      redirect(res, '/');
+      return;
+    }
+    if (path === '/oauth/threads/callback' && method === 'GET') {
+      const state = url.searchParams.get('state');
+      const code = url.searchParams.get('code');
+      if (!state || !code)
+        throw new HttpError(
+          400,
+          'Threads chưa cấp quyền. Hãy quay lại không gian làm việc để thử lại.'
+        );
+      const account = await app.accounts.completeConnection(actor, state, code);
+      redirect(res, workspacePath(account.workspaceId));
+      return;
+    }
+    const workspaceRoute = /^\/workspaces\/([a-zA-Z0-9_-]+)(?:\/([a-z]+))?$/.exec(path);
+    const accountRoute =
+      /^\/workspaces\/([a-zA-Z0-9_-]+)\/accounts\/([a-zA-Z0-9_-]+)\/(drafts|report)(?:\/([a-zA-Z0-9_-]+))?$/.exec(
+        path
+      );
+    const workspaceId = workspaceRoute?.[1] ?? accountRoute?.[1];
+    const workspace =
+      workspaceId &&
+      (await app.accounts.listWorkspaces(actor)).find((item) => item.id === workspaceId);
+    if (!workspace) throw new HttpError(404, 'Không tìm thấy không gian làm việc.');
+    const form = method === 'POST' ? await formBody(req, origin, session) : undefined;
+    const ctx = { app, actor, res, origin, csrf, workspace, form, query: url.searchParams };
+    if (accountRoute) await accountPage(ctx, accountRoute[2], accountRoute[3], accountRoute[4]);
+    else await workspacePage(ctx, workspaceRoute?.[2]);
+  }
+
+  return createServer((req, res) => {
+    void handle(req, res).catch((error: unknown) => {
+      const status =
+        error instanceof HttpError
+          ? error.status
+          : error instanceof MarketingAccessError || error instanceof ProfileError
+            ? (byCode[error.code] ?? 400)
+            : error instanceof ZodError || error instanceof AttributionConfigError
+              ? 400
+              : 500;
+      const message =
+        error instanceof HttpError ||
+        error instanceof MarketingAccessError ||
+        error instanceof ProfileError ||
+        error instanceof AttributionConfigError
+          ? error.message
+          : error instanceof ZodError
+            ? 'Kiểm tra lại các trường trong biểu mẫu.'
+            : 'Không thể hoàn tất yêu cầu. Hãy thử lại.';
+      if (status === 500)
+        console.error(
+          'Marketing request failed:',
+          error instanceof Error ? error.name : typeof error
+        );
+      if (req.url?.startsWith('/api/')) {
+        respond(
+          res,
+          status,
+          'application/json',
+          JSON.stringify({
+            ok: false,
+            error: { code: status === 500 ? 'INTERNAL_ERROR' : 'INVALID_INPUT', message },
+          })
+        );
+      } else {
+        respond(
+          res,
+          status,
+          'text/html',
+          page(
+            'Yêu cầu chưa hoàn tất',
+            `<p>${e(message)}</p><p><a href="/">Về không gian làm việc</a></p>`
+          )
+        );
+      }
+    });
+  });
+}

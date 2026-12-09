@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "landingOrigin": "https://betterwithan.com",
+  "appOrigin": "https://app.betterwithan.com",
+  "collectorPath": "/api/marketing/attribution/events",
+  "language": "en",
+  "landingUrl": "https://betterwithan.com/?utm_source=threads&utm_medium=organic_social&utm_campaign=launch-vi&utm_content=intro-01",
+  "appUrl": "https://app.betterwithan.com/?lang=en&utm_source=threads&utm_medium=organic_social&utm_campaign=launch-vi&utm_content=intro-01&thrd_visit=97d654ec-3004-49bd-be10-ef509780dab4",
+  "events": [
+    { "event": "connection_check" },
+    {
+      "event": "landing_arrival",
+      "campaignCode": "launch-vi",
+      "postCode": "intro-01",
+      "visitId": "97d654ec-3004-49bd-be10-ef509780dab4"
+    },
+    {
+      "event": "open_app",
+      "campaignCode": "launch-vi",
+      "postCode": "intro-01",
+      "visitId": "97d654ec-3004-49bd-be10-ef509780dab4"
+    },
+    {
+      "event": "first_message_sent",
+      "campaignCode": "launch-vi",
+      "postCode": "intro-01",
+      "visitId": "97d654ec-3004-49bd-be10-ef509780dab4"
+    }
+  ]
+}

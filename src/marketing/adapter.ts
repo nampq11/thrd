@@ -1,0 +1,151 @@
+import type { Tool } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
+import { zodToJsonSchema } from 'zod-to-json-schema';
+import {
+  MarketingAccountSchema,
+  MarketingCampaignSchema,
+  MarketingMutationSchema,
+  MarketingWorkspaceSchema,
+} from '../types/marketing.js';
+
+const id = MarketingWorkspaceSchema.shape.id;
+const accountScope = MarketingAccountSchema.pick({ workspaceId: true, accountId: true }).shape;
+
+export const MarketingReplySchema = z.object({
+  operation: z.literal('post.reply'),
+  ...accountScope,
+  idempotencyKey: id.max(128),
+  threadId: z.string().regex(/^\d{1,40}$/),
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(1000)
+    .refine((value) => [...value].length <= 500, 'Replies may contain up to 500 characters'),
+});
+
+export const MarketingOperationSchema = z.discriminatedUnion('operation', [
+  ...MarketingMutationSchema.options,
+  MarketingReplySchema,
+  z.object({ operation: z.literal('workspace.status'), ...accountScope }),
+  z.object({ operation: z.literal('draft.read'), ...accountScope, draftId: id }),
+  z.object({ operation: z.literal('draft.list'), ...accountScope }),
+  z.object({
+    operation: z.literal('profile.read'),
+    workspaceId: id,
+    profileId: id,
+    version: z.number().int().positive().safe().optional(),
+  }),
+  z.object({ operation: z.literal('profile.list'), workspaceId: id }),
+  z.object({
+    operation: z.literal('report.read'),
+    ...accountScope,
+    campaignId: MarketingCampaignSchema.shape.campaignId.optional(),
+  }),
+]);
+
+type MarketingOperationName = z.infer<typeof MarketingOperationSchema>['operation'];
+
+const descriptions: Record<Exclude<MarketingOperationName, 'post.publish'>, string> = {
+  'workspace.status': 'Check the connected Threads account and your workspace permissions',
+  'profile.read': 'Read a confirmed brand profile, optionally at a specific version',
+  'profile.list': 'List the current confirmed brand profiles in a marketing workspace',
+  'draft.create': 'Create a marketing draft. Keep the same idempotency key on an identical retry',
+  'draft.edit': 'Edit a marketing draft at the expected revision',
+  'draft.read': 'Read a marketing draft and its current revision',
+  'draft.list': 'List marketing drafts for a Threads account in this workspace',
+  'draft.approve': 'Approve the exact marketing draft revision that was previewed',
+  'draft.schedule': 'Schedule or reschedule the approved draft by UTC instant and IANA time zone',
+  'draft.cancelSchedule': 'Cancel an existing schedule at the expected draft revision',
+  'report.read': 'Read aggregate marketing results for a Threads account or campaign',
+  'post.reply': 'Publish a reply from a connected account with explicit reply permission',
+};
+
+function toolArguments(request: z.AnyZodObject) {
+  return request.omit({ operation: true }).strict();
+}
+
+export const marketingOperations = MarketingOperationSchema.options.flatMap((requestSchema) => {
+  const name = requestSchema.shape.operation.value;
+  if (name === 'post.publish') return [];
+  const schema = toolArguments(requestSchema);
+  const converted = zodToJsonSchema(schema, { $refStrategy: 'none' });
+  if (!('type' in converted) || converted.type !== 'object') {
+    throw new Error(`Expected an object input schema for ${name}`);
+  }
+  const tool: Tool = {
+    name: `marketing_${name.replace('.', '_').replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)}`,
+    description: descriptions[name],
+    inputSchema: { ...converted, type: 'object' },
+  };
+  return [{ name, schema, tool }];
+});
+
+type MarketingOperation = (typeof marketingOperations)[number];
+
+const responseSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true) }).passthrough(),
+  z
+    .object({
+      ok: z.literal(false),
+      error: z.object({ code: z.string().min(1), message: z.string().min(1) }).passthrough(),
+    })
+    .passthrough(),
+]);
+
+function endpoint(value: string | undefined): URL {
+  let base: URL;
+  try {
+    base = new URL(value ?? '');
+  } catch {
+    throw new Error('Set THRD_MARKETING_URL to the marketing workspace server origin.');
+  }
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname);
+  if (
+    (base.protocol !== 'https:' && !(local && base.protocol === 'http:')) ||
+    base.username ||
+    base.password ||
+    base.pathname !== '/' ||
+    base.search ||
+    base.hash
+  ) {
+    throw new Error('THRD_MARKETING_URL must be an HTTPS origin or a local HTTP origin.');
+  }
+  return new URL('/api/marketing/operations', base);
+}
+
+export class MarketingClient {
+  constructor(private readonly env: NodeJS.ProcessEnv = process.env) {}
+
+  async execute(operation: MarketingOperation, input: unknown) {
+    const request = operation.schema.safeParse(input);
+    if (!request.success) {
+      return {
+        ok: false as const,
+        error: {
+          code: 'INVALID_INPUT',
+          message: request.error.issues
+            .map(({ path, message }) => (path.length ? `${path.join('.')}: ${message}` : message))
+            .join('. '),
+        },
+      };
+    }
+    const token = this.env.THRD_MARKETING_TOKEN?.trim();
+    if (!token) throw new Error('Set THRD_MARKETING_TOKEN to your workspace assistant token.');
+    const target = endpoint(this.env.THRD_MARKETING_URL);
+    try {
+      const response = await fetch(target, {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(20_000),
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ operation: operation.name, ...request.data }),
+      });
+      const data = responseSchema.parse(await response.json());
+      if (response.ok || !data.ok) return data;
+    } catch {
+      // Fetch and parsing errors can contain URLs or server response text.
+    }
+    throw new Error('Could not get a valid response from the marketing workspace.');
+  }
+}
