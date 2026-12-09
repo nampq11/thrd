@@ -388,7 +388,7 @@ export class OAuthServer {
       console.error('');
       console.error(`👤 User ID: ${result.userId}`);
       console.error(`⏰ Token expires in ${Math.floor(result.expiresIn / 86400)} days`);
-      console.error(`💾 Token saved to: ${this.tokens.path}`);
+      console.error('💾 OAuth session saved locally.');
       console.error('');
       console.error('🎉 You can close the browser window now!');
       console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
