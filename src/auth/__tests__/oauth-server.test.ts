@@ -49,6 +49,14 @@ async function getFreePort(): Promise<number> {
   });
 }
 
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve: () => void = () => undefined;
+  const promise = new Promise<void>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
 // The callback server starts listening asynchronously inside authenticate()
 async function waitForServer(port: number, secure: boolean): Promise<void> {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -362,17 +370,11 @@ describe('OAuthServer', () => {
           expiresAt: Date.now() + 60_000,
         })
       );
-      let finishRefresh: () => void = () => undefined;
-      let startRefresh: () => void = () => undefined;
-      const started = new Promise<void>((resolve) => {
-        startRefresh = resolve;
-      });
-      const refresh = new Promise<void>((resolve) => {
-        finishRefresh = resolve;
-      });
+      const started = deferred();
+      const refresh = deferred();
       vi.spyOn(ThreadsOAuth.prototype, 'refreshLongLivedToken').mockImplementation(async () => {
-        startRefresh();
-        await refresh;
+        started.resolve();
+        await refresh.promise;
         if (refreshFails) throw new AxiosError('Old token was rotated');
         return { access_token: 'refreshed-old-token', expires_in: 5_184_000, token_type: 'bearer' };
       });
@@ -386,7 +388,7 @@ describe('OAuthServer', () => {
       });
       server = new OAuthServer(config);
       try {
-        await started;
+        await started.promise;
         const login = server.authenticate({ reuse: false });
         await waitForServer(port, false);
         const state = new URL(openBrowser.mock.calls[0][0]).searchParams.get('state');
@@ -394,7 +396,7 @@ describe('OAuthServer', () => {
         expect(response.statusCode).toBe(200);
         await login;
       } finally {
-        finishRefresh();
+        refresh.resolve();
         await expect(token).resolves.toBe('long-lived-token');
       }
 
@@ -412,18 +414,12 @@ describe('OAuthServer', () => {
       openBrowser,
       port,
     });
-    let finishExchange: () => void = () => undefined;
-    let exchangeStarted: () => void = () => undefined;
-    const started = new Promise<void>((resolve) => {
-      exchangeStarted = resolve;
-    });
-    const exchange = new Promise<void>((resolve) => {
-      finishExchange = resolve;
-    });
+    const started = deferred();
+    const exchange = deferred();
     const saveLogin = vi.spyOn(TokenStore.prototype, 'saveLogin');
     vi.mocked(ThreadsOAuth.prototype.completeOAuthFlow).mockImplementation(async () => {
-      exchangeStarted();
-      await exchange;
+      started.resolve();
+      await exchange.promise;
       return { accessToken: 'late-token', userId: '123', expiresIn: 5_184_000 };
     });
 
@@ -433,13 +429,13 @@ describe('OAuthServer', () => {
     const callback = expect(
       request(port, `/callback?code=auth-code&state=${state}`, false)
     ).rejects.toThrow();
-    await started;
+    await started.promise;
     try {
       await server.stop();
       await auth;
       await callback;
     } finally {
-      finishExchange();
+      exchange.resolve();
     }
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(saveLogin).not.toHaveBeenCalled();
@@ -455,21 +451,15 @@ describe('OAuthServer', () => {
       openBrowser,
       port,
     });
-    let finishCommit: () => void = () => undefined;
-    let commitStarted: () => void = () => undefined;
-    const started = new Promise<void>((resolve) => {
-      commitStarted = resolve;
-    });
-    const commit = new Promise<void>((resolve) => {
-      finishCommit = resolve;
-    });
+    const started = deferred();
+    const commit = deferred();
     const saveLogin = TokenStore.prototype.saveLogin;
     vi.spyOn(TokenStore.prototype, 'saveLogin').mockImplementationOnce(async function (
       this: TokenStore,
       token
     ) {
-      commitStarted();
-      await commit;
+      started.resolve();
+      await commit.promise;
       return saveLogin.call(this, token);
     });
 
@@ -481,9 +471,9 @@ describe('OAuthServer', () => {
     const callback = expect(
       request(port, `/callback?code=auth-code&state=${state}`, false)
     ).resolves.toMatchObject({ statusCode: 200 });
-    await started;
+    await started.promise;
     const stop = server.stop();
-    finishCommit();
+    commit.resolve();
     await Promise.all([auth, callback, stop]);
     await expect(new TokenStore('app-id', tokenStorePath).load()).resolves.toMatchObject({
       accessToken: 'long-lived-token',

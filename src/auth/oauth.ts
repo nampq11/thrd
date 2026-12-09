@@ -241,8 +241,9 @@ export class TokenManager {
   private async resolveToken(cached: StoredToken): Promise<StoredToken> {
     // A separate CLI login may replace a token before expiry. The client remains bound to its original account.
     const previous = this.store ? await this.store.loadForUser(cached.userId) : cached;
-    if (previous.expiresAt - Date.now() >= this.refreshBuffer) return previous;
-    if (previous.expiresAt <= Date.now()) {
+    const now = Date.now();
+    if (previous.expiresAt - now >= this.refreshBuffer) return previous;
+    if (previous.expiresAt <= now) {
       throw new Error('The OAuth session expired. Run `thrd auth login`.');
     }
 
