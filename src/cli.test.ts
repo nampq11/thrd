@@ -277,7 +277,7 @@ it('rejects malformed known profile and media fields in selected responses', asy
   });
 });
 
-it('returns the next cursor opt-in and passes it to Graph for the last page', async () => {
+it.each(['cursors', 'next URL'])('paginates posts using %s', async (cursorSource) => {
   const cursor = 'next+/cursor=';
   graphOverrides.set('/123/threads', ({ after }) => {
     if (after === cursor) {
@@ -285,10 +285,15 @@ it('returns the next cursor opt-in and passes it to Graph for the last page', as
     }
     return {
       data: [{ id: 'first-post' }],
-      paging: {
-        cursors: { after: cursor },
-        next: 'https://graph.threads.net/v1.0/123/threads?access_token=test-token',
-      },
+      paging:
+        cursorSource === 'cursors'
+          ? {
+              cursors: { after: cursor },
+              next: 'https://graph.threads.net/v1.0/123/threads?access_token=test-token',
+            }
+          : {
+              next: `https://graph.threads.net/v1.0/123/threads?access_token=test-token&after=${encodeURIComponent(cursor)}`,
+            },
     };
   });
 

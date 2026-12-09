@@ -52,6 +52,18 @@ const threadsPagingSchema = z
   })
   .optional();
 
+function getNextCursor(paging: z.infer<typeof threadsPagingSchema>): string | null {
+  // Graph can return an after cursor on the final page without a next link.
+  if (!paging?.next) return null;
+  if (paging.cursors?.after) return paging.cursors.after;
+
+  try {
+    return new URL(paging.next).searchParams.get('after') || null;
+  } catch {
+    return null;
+  }
+}
+
 function withSelectedFields<Shape extends z.ZodRawShape>(
   schema: z.ZodObject<Shape>,
   fields: string[]
@@ -186,11 +198,9 @@ export class ThreadsClient {
   getThreadsPage(params: GetMediaParams | undefined): Promise<ThreadsPage>;
   async getThreadsPage(params?: GetMediaParams): Promise<ThreadsPage> {
     const { data, paging } = await this.readThreads(params);
-    const next = threadsPagingSchema.parse(paging);
     return {
       data,
-      // Graph can return an after cursor on the final page without a next link.
-      nextCursor: next?.next ? (next.cursors?.after ?? null) : null,
+      nextCursor: getNextCursor(threadsPagingSchema.parse(paging)),
     };
   }
 
