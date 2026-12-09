@@ -1,6 +1,6 @@
-# Contributing to Threads MCP Server
+# Contributing to thrd
 
-Thank you for considering contributing to Threads MCP Server! This document provides guidelines and instructions for contributing.
+Thank you for considering contributing to thrd! This document provides guidelines and instructions for contributing.
 
 ## Code of Conduct
 
@@ -48,8 +48,8 @@ We welcome feature suggestions! Please create an issue with:
 
 ```bash
 # Clone your fork
-git clone https://github.com/your-username/threads-mcp.git
-cd threads-mcp
+git clone https://github.com/your-username/thrd.git
+cd thrd
 
 # Install dependencies
 pnpm install

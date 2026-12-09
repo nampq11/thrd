@@ -37,10 +37,10 @@ function run(...args: string[]) {
   });
 }
 
-describe('threads-mcp executable', () => {
+describe('thrd executable', () => {
   it('shows help and the agent guide without credentials', async () => {
     await expect(run('--help')).resolves.toMatchObject({
-      stdout: expect.stringContaining('auth login'),
+      stdout: expect.stringContaining('Usage: thrd [command]'),
       stderr: '',
     });
     await expect(run('skill')).resolves.toMatchObject({
@@ -51,11 +51,11 @@ describe('threads-mcp executable', () => {
 
   it('honors appended help without authenticating or executing the command', async () => {
     await expect(run('posts', 'get', '123', '--help')).resolves.toMatchObject({
-      stdout: expect.stringContaining('Usage: threads-mcp posts get <id>'),
+      stdout: expect.stringContaining('Usage: thrd posts get <id>'),
       stderr: '',
     });
     await expect(run('auth', 'login', '--help')).resolves.toMatchObject({
-      stdout: expect.stringContaining('Usage: threads-mcp auth login'),
+      stdout: expect.stringContaining('Usage: thrd auth login'),
       stderr: '',
     });
   });
@@ -70,7 +70,7 @@ describe('threads-mcp executable', () => {
     await expect(run('profile', '--json')).rejects.toMatchObject({
       code: 1,
       stdout: '',
-      stderr: expect.stringContaining('threads-mcp auth login'),
+      stderr: expect.stringContaining('thrd auth login'),
     });
   });
 

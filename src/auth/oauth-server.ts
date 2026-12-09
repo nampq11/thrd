@@ -303,7 +303,7 @@ export class OAuthServer {
   async requireSavedToken(): Promise<StoredToken> {
     const token = await this.tokens.load();
     if (!token || !this.isTokenValid(token)) {
-      throw new Error('No valid OAuth session. Run `threads-mcp auth login` in your terminal.');
+      throw new Error('No valid OAuth session. Run `thrd auth login` in your terminal.');
     }
     return token;
   }

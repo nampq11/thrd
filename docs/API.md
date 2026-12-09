@@ -1,6 +1,6 @@
-# Threads MCP Server API Documentation
+# thrd API Documentation
 
-Complete API reference for the Threads MCP Server.
+Complete API reference for thrd.
 
 ## Table of Contents
 

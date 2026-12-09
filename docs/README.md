@@ -1,6 +1,6 @@
-# Threads MCP Server - GitHub Pages
+# thrd - GitHub Pages
 
-This directory contains the GitHub Pages website for the Threads MCP Server project.
+This directory contains the GitHub Pages website for thrd project.
 
 ## Website
 

@@ -250,6 +250,6 @@ it('prints the Meta authentication code and login hint without exposing the resp
 
   const message = await runCli(['profile', '--json'], session).catch(describeCliFailure);
   expect(message).toContain('HTTP 400, Meta code 190');
-  expect(message).toContain('threads-mcp auth login');
+  expect(message).toContain('thrd auth login');
   expect(message).not.toContain('sensitive response payload');
 });

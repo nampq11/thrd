@@ -9,7 +9,7 @@ export function describeGraphFailure(action: string, status: number, body: unkno
   const detail = code === undefined ? `HTTP ${status}` : `HTTP ${status}, Meta code ${code}`;
   const hint =
     status === 401 || code === 190
-      ? ' Run `threads-mcp auth login` or replace `THREADS_ACCESS_TOKEN` if configured manually.'
+      ? ' Run `thrd auth login` or replace `THREADS_ACCESS_TOKEN` if configured manually.'
       : '';
   return `${action} (${detail}).${hint}`;
 }

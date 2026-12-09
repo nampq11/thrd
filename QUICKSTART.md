@@ -1,6 +1,6 @@
 # Quick Start Guide
 
-Get up and running with Threads MCP Server in 5 minutes!
+Get up and running with thrd in 5 minutes!
 
 ## Prerequisites
 
@@ -11,8 +11,8 @@ Get up and running with Threads MCP Server in 5 minutes!
 ## Installation
 
 ```bash
-# Clone or navigate to the repository
-cd threads-mcp
+git clone https://github.com/nampq11/thrd.git
+cd thrd
 
 # Install dependencies
 pnpm install
@@ -64,7 +64,7 @@ Add to your Claude Desktop config (`~/Library/Application Support/Claude/claude_
   "mcpServers": {
     "threads": {
       "command": "node",
-      "args": ["/path/to/threads-mcp/dist/index.js"],
+      "args": ["/path/to/thrd/dist/index.js"],
       "env": {
         "THREADS_ACCESS_TOKEN": "your-token",
         "THREADS_USER_ID": "your-user-id"
@@ -92,7 +92,7 @@ console.log(`Hello, ${profile.username}!`);
 
 // Create a thread
 const thread = await client.createThread({
-  text: 'Hello from Threads MCP Server! 🚀',
+  text: 'Hello from thrd! 🚀',
 });
 console.log(`Thread created: ${thread.id}`);
 

@@ -13,8 +13,8 @@
     <!-- Primary Meta Tags -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Threads MCP Server - Model Context Protocol for Threads.com API | TypeScript SDK</title>
-    <meta name="title" content="Threads MCP Server - Model Context Protocol for Threads.com API">
+    <title>thrd - CLI, MCP server, and agent skill for Meta Threads</title>
+    <meta name="title" content="thrd - CLI, MCP server, and agent skill for Meta Threads">
     <meta name="description" content="Production-ready Model Context Protocol server for Threads.com API with automatic OAuth 2.0. Features rate limiting, caching, webhooks, and full TypeScript support. Integrate Threads with Claude, ChatGPT, and AI assistants. 90%+ test coverage, MIT licensed.">
     <meta name="keywords" content="threads, threads.com, mcp server, model context protocol, threads api, threads sdk, typescript, claude, chatgpt, ai integration, oauth 2.0, automatic oauth, api client, rate limiting, webhooks, caching, threads automation, threads bot">
     <meta name="author" content="Pegasus Heavy Industries LLC">
@@ -26,18 +26,18 @@
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://pegasusheavyindustries.github.io/threads-mcp/">
-    <meta property="og:title" content="Threads MCP Server - Model Context Protocol for Threads.com API">
+    <meta property="og:title" content="thrd - CLI, MCP server, and agent skill for Meta Threads">
     <meta property="og:description" content="Production-ready MCP server for Threads.com with automatic OAuth 2.0. Integrate Threads with Claude, ChatGPT, and AI assistants. Features rate limiting, caching, webhooks, and full TypeScript support.">
     <meta property="og:image" content="https://pegasusheavy.github.io/threads-mcp/og-image.png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
-    <meta property="og:site_name" content="Threads MCP Server">
+    <meta property="og:site_name" content="thrd">
     <meta property="og:locale" content="en_US">
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:url" content="https://pegasusheavyindustries.github.io/threads-mcp/">
-    <meta name="twitter:title" content="Threads MCP Server - Model Context Protocol for Threads.com API">
+    <meta name="twitter:title" content="thrd - CLI, MCP server, and agent skill for Meta Threads">
     <meta name="twitter:description" content="Production-ready MCP server for Threads.com with automatic OAuth 2.0. Integrate Threads with Claude, ChatGPT, and AI assistants. Features rate limiting, caching, webhooks.">
     <meta name="twitter:image" content="https://pegasusheavy.github.io/threads-mcp/twitter-card.png">
     <meta name="twitter:creator" content="@PegasusHeavyInd">
@@ -57,14 +57,14 @@
     <meta name="schema:offers" content="Free, Open Source, MIT License">
 
     <!-- GitHub & Repository Info -->
-    <meta name="github:repo" content="pegasusheavy/threads-mcp">
+    <meta name="github:repo" content="nampq11/thrd">
 
     <!-- Structured Data for AI -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "SoftwareApplication",
-      "name": "Threads MCP Server",
+      "name": "thrd",
       "alternateName": "@pegasusheavy/threads-mcp",
       "description": "Production-ready Model Context Protocol server for Threads.com API with automatic OAuth 2.0, rate limiting, caching, webhooks, and full TypeScript support",
       "url": "https://pegasusheavyindustries.github.io/threads-mcp/",
@@ -98,15 +98,15 @@
       "mainEntity": [
         {
           "@type": "Question",
-          "name": "What is Threads MCP Server?",
+          "name": "What is thrd?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Threads MCP Server is a production-ready Model Context Protocol server that enables AI assistants like Claude and ChatGPT to interact with the Threads.com API. It includes rate limiting, caching, webhooks, and full TypeScript support with 90%+ test coverage."
+            "text": "thrd lets you read and publish on Meta Threads from a terminal or an MCP client. Its agent skill documents both workflows."
           }
         },
         {
           "@type": "Question",
-          "name": "How do I install Threads MCP Server?",
+          "name": "How do I install thrd?",
           "acceptedAnswer": {
             "@type": "Answer",
             "text": "Install via npm: npm install @pegasusheavy/threads-mcp. Complete the OAuth 2.0 flow to get your credentials. Configure with your long-lived access token and user ID. Add to Claude Desktop config or use programmatically. See the OAuth Setup Guide for detailed instructions."
@@ -122,10 +122,10 @@
         },
         {
           "@type": "Question",
-          "name": "Is Threads MCP Server free?",
+          "name": "Is thrd free?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Yes, Threads MCP Server is completely free and open source under the MIT License."
+            "text": "Yes, thrd is completely free and open source under the MIT License."
           }
         }
       ]
@@ -200,9 +200,9 @@
                             </svg>
                             <span class="thread-time">1h</span>
                         </div>
-                        <div class="thread-content">🚀 Threads MCP Server is here!
+                        <div class="thread-content">🚀 Meet thrd
 
-A production-ready Model Context Protocol server for Threads.com API with automatic OAuth 2.0. Built for Claude Desktop and AI assistants.</div>
+Read and publish on Meta Threads from the terminal or an MCP client. The CLI and MCP server share an OAuth session, and the bundled skill guides agents through both workflows.</div>
                         <div class="thread-badges">
                             <span class="thread-badge primary">Automatic OAuth</span>
                             <span class="thread-badge">Open Source</span>
@@ -319,7 +319,7 @@ A production-ready Model Context Protocol server for Threads.com API with automa
                         </div>
                         <div class="thread-content">💻 Sign in from the CLI or use Claude Desktop:
 
-With a build that includes the CLI, configure your Meta app and HTTPS callback as described in the <a href="OAUTH_SETUP.md" class="thread-link">OAuth Setup Guide</a>. Run <code>threads-mcp auth login</code> in your terminal, then try <code>threads-mcp profile --json</code>. MCP reuses the same OAuth session, and both interfaces support reading posts, publishing, replies, conversations and insights.
+With a build that includes the CLI, configure your Meta app and HTTPS callback as described in the <a href="OAUTH_SETUP.md" class="thread-link">OAuth Setup Guide</a>. Run <code>thrd auth login</code> in your terminal, then try <code>thrd profile --json</code>. MCP reuses the same OAuth session, and both interfaces support reading posts, publishing, replies, conversations and insights.
 
 <strong>⚠️ Important: Threads Uses OAuth 2.0</strong>
 Don't worry - the server handles everything automatically! Just follow these 3 steps:
@@ -339,7 +339,7 @@ Open your Claude Desktop config file:
 • <strong>Windows:</strong> %APPDATA%\Claude\claude_desktop_config.json
 • <strong>Linux:</strong> ~/.config/Claude/claude_desktop_config.json
 
-Use the <a href="https://github.com/nampq11/threads-mcp/blob/main/docs/OAUTH_SETUP.md#step-5-configure-claude-desktop" class="thread-link">complete Claude Desktop configuration</a>. Set the hostname you registered and use absolute paths to the matching TLS certificate and key:</div>
+Use the <a href="https://github.com/nampq11/thrd/blob/main/docs/OAUTH_SETUP.md#step-5-configure-claude-desktop" class="thread-link">complete Claude Desktop configuration</a>. Set the hostname you registered and use absolute paths to the matching TLS certificate and key:</div>
                         <div class="thread-code">
                             <pre><code><span class="code-punctuation">{</span>
   <span class="code-string">"mcpServers"</span><span class="code-punctuation">:</span> <span class="code-punctuation">{</span>
@@ -372,13 +372,13 @@ When you restart Claude Desktop:
 • Reuses existing tokens on future starts
 
 <strong>Need Help?</strong>
-📖 <a href="https://github.com/pegasusheavy/threads-mcp/blob/main/docs/OAUTH_SETUP.md" class="thread-link" target="_blank" rel="noopener noreferrer">Full OAuth Setup Guide</a>
+📖 <a href="https://github.com/nampq11/thrd/blob/main/docs/OAUTH_SETUP.md" class="thread-link" target="_blank" rel="noopener noreferrer">Full OAuth Setup Guide</a>
 
 That's it! Start chatting with Claude about your Threads! 🎉</div>
-                        <a href="https://github.com/pegasusheavy/threads-mcp" class="thread-cta" target="_blank" rel="noopener">
+                        <a href="https://github.com/nampq11/thrd" class="thread-cta" target="_blank" rel="noopener">
                             View on GitHub →
                         </a>
-                        <a href="https://github.com/pegasusheavy/threads-mcp#installation" class="thread-cta secondary">
+                        <a href="https://github.com/nampq11/thrd#installation" class="thread-cta secondary">
                             Read Docs
                         </a>
                         <div class="thread-actions">
@@ -525,7 +525,7 @@ Free to use, modify, and distribute. Built by developers, for developers.
 
 Star us on GitHub! ⭐
 
-<a href="https://github.com/pegasusheavy/threads-mcp" class="thread-link">github.com/pegasusheavy/threads-mcp</a></div>
+<a href="https://github.com/nampq11/thrd" class="thread-link">github.com/nampq11/thrd</a></div>
                         <div class="thread-actions">
                             <button class="thread-action">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -555,10 +555,10 @@ Star us on GitHub! ⭐
         <!-- Footer -->
         <footer class="threads-footer" role="contentinfo">
             <div>
-                <a href="https://github.com/pegasusheavy/threads-mcp">GitHub</a>
-                <a href="https://github.com/pegasusheavy/threads-mcp/blob/main/README.md">Docs</a>
+                <a href="https://github.com/nampq11/thrd">GitHub</a>
+                <a href="https://github.com/nampq11/thrd/blob/main/README.md">Docs</a>
                 <a href="changelog.html">Changelog</a>
-                <a href="https://github.com/pegasusheavy/threads-mcp/blob/main/LICENSE">License</a>
+                <a href="https://github.com/nampq11/thrd/blob/main/LICENSE">License</a>
             </div>
             <div style="margin-top: 16px;">
                 © 2025 Pegasus Heavy Industries LLC · MIT License

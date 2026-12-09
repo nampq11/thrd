@@ -1,15 +1,15 @@
-# Threads MCP Server
+# thrd
 
-> Production-ready Model Context Protocol server for Threads.com API with automatic OAuth 2.0
+> CLI, MCP server, and agent skill for Meta Threads with shared OAuth 2.0 authentication
 
 ## Overview
 
-Threads MCP Server enables AI assistants like Claude and ChatGPT to interact with the Threads.com API through the Model Context Protocol. Features automatic OAuth authentication, rate limiting, caching, and webhooks.
+thrd provides a CLI, MCP server, and agent skill for Meta Threads. Features automatic OAuth authentication, rate limiting, caching, and webhooks.
 
 ## Repository
 
 - Package: @pegasusheavy/threads-mcp
-- GitHub: https://github.com/pegasusheavy/threads-mcp
+- GitHub: https://github.com/nampq11/thrd
 - Website: https://pegasusheavy.github.io/threads-mcp/
 - npm: https://www.npmjs.com/package/@pegasusheavy/threads-mcp
 - License: MIT (Pegasus Heavy Industries LLC)
@@ -281,10 +281,10 @@ Implements full Threads API v1.0 including:
 ## Documentation
 
 - Main Website: https://pegasusheavy.github.io/threads-mcp/
-- OAuth Setup Guide: https://github.com/pegasusheavy/threads-mcp/blob/main/docs/OAUTH_SETUP.md
-- API Reference: https://github.com/pegasusheavy/threads-mcp/blob/main/docs/API.md
-- Usage Examples: https://github.com/pegasusheavy/threads-mcp/blob/main/docs/EXAMPLES.md
-- Contributing: https://github.com/pegasusheavy/threads-mcp/blob/main/CONTRIBUTING.md
+- OAuth Setup Guide: https://github.com/nampq11/thrd/blob/main/docs/OAUTH_SETUP.md
+- API Reference: https://github.com/nampq11/thrd/blob/main/docs/API.md
+- Usage Examples: https://github.com/nampq11/thrd/blob/main/docs/EXAMPLES.md
+- Contributing: https://github.com/nampq11/thrd/blob/main/CONTRIBUTING.md
 - Changelog: https://pegasusheavy.github.io/threads-mcp/changelog.html
 
 ## Common Issues
@@ -329,9 +329,9 @@ MIT License - Copyright (c) 2025 Pegasus Heavy Industries LLC
 
 ## Links & Resources
 
-- GitHub: https://github.com/pegasusheavy/threads-mcp
+- GitHub: https://github.com/nampq11/thrd
 - npm Package: https://www.npmjs.com/package/@pegasusheavy/threads-mcp
-- Issue Tracker: https://github.com/pegasusheavy/threads-mcp/issues
+- Issue Tracker: https://github.com/nampq11/thrd/issues
 - Threads API Docs: https://developers.facebook.com/docs/threads
 - MCP Protocol: https://modelcontextprotocol.io/
 - Meta for Developers: https://developers.facebook.com/

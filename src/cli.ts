@@ -47,7 +47,7 @@ const authDescriptions = {
   status: 'Show the local session without calling Meta',
 };
 
-const usage = `Usage: threads-mcp [command]
+const usage = `Usage: thrd [command]
 
   (no arguments)             Start MCP on stdio
   auth login [--json]        ${authDescriptions.login}
@@ -138,7 +138,7 @@ export async function runCli(args: string[], session: ThreadsSession): Promise<s
 
   if (command === 'auth' && (subcommand === 'login' || subcommand === 'status')) {
     if (wantsHelp(rest)) {
-      return `Usage: threads-mcp auth ${subcommand} [--json]\n\n${authDescriptions[subcommand]}`;
+      return `Usage: thrd auth ${subcommand} [--json]\n\n${authDescriptions[subcommand]}`;
     }
     const json = rest.length === 1 && rest[0] === '--json';
     if (rest.length > 0 && !json) throw new UsageError('Unexpected or repeated argument.');
@@ -154,7 +154,7 @@ export async function runCli(args: string[], session: ThreadsSession): Promise<s
       ([field, property]) =>
         `  ${optionName(field)}: ${property.description}${property.enum ? ` (${property.enum.join(', ')})` : ''}`
     );
-    return `Usage: threads-mcp ${synopsis(operation)}\n\n${operation.tool.description}\n${fields.join('\n')}`;
+    return `Usage: thrd ${synopsis(operation)}\n\n${operation.tool.description}\n${fields.join('\n')}`;
   }
 
   const { json, input } = parseInput(operation, flags);

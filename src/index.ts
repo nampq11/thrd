@@ -19,7 +19,7 @@ async function main(args: string[]) {
 
 main(process.argv.slice(2)).catch((error: unknown) => {
   if (error instanceof UsageError) {
-    console.error(`${error.message} Run \`threads-mcp --help\`.`);
+    console.error(`${error.message} Run \`thrd --help\`.`);
     process.exitCode = 2;
   } else {
     console.error(describeCliFailure(error));

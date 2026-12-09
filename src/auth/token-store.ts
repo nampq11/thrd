@@ -73,7 +73,7 @@ export class TokenStore {
     if (!token) {
       throw new TokenStoreError(
         'OAUTH_TOKEN_MISSING',
-        'The saved OAuth session is missing. Run `threads-mcp auth login`.'
+        'The saved OAuth session is missing. Run `thrd auth login`.'
       );
     }
     if (token.userId !== userId) {

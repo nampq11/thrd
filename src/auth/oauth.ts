@@ -242,7 +242,7 @@ export class TokenManager {
     const previous = this.store ? await this.store.loadForUser(cached.userId) : cached;
     if (previous.expiresAt - Date.now() >= this.refreshBuffer) return previous;
     if (previous.expiresAt <= Date.now()) {
-      throw new Error('The OAuth session expired. Run `threads-mcp auth login`.');
+      throw new Error('The OAuth session expired. Run `thrd auth login`.');
     }
 
     let refreshed: RefreshTokenResponse;
@@ -273,7 +273,7 @@ export class TokenManager {
     };
     const saved = this.store ? await this.store.saveRefresh(previous, token) : token;
     if (saved.expiresAt <= Date.now()) {
-      throw new Error('The refreshed OAuth session is expired. Run `threads-mcp auth login`.');
+      throw new Error('The refreshed OAuth session is expired. Run `thrd auth login`.');
     }
     return saved;
   }

@@ -1,6 +1,6 @@
-# OAuth 2.0 Setup Guide for Threads MCP Server
+# OAuth 2.0 Setup Guide for thrd
 
-This guide walks you through setting up OAuth 2.0 authentication for the Threads API. The Threads MCP Server now handles the entire OAuth flow automatically!
+This guide walks you through setting up OAuth 2.0 authentication for the Threads API. thrd now handles the entire OAuth flow automatically!
 
 ## Table of Contents
 
@@ -11,7 +11,7 @@ This guide walks you through setting up OAuth 2.0 authentication for the Threads
 
 ## Quick Start (Recommended)
 
-The easiest way to use Threads MCP Server is to let it handle OAuth automatically.
+The easiest way to use thrd is to let it handle OAuth automatically.
 
 ### Step 1: Create a Meta App
 
@@ -122,9 +122,9 @@ Add this configuration:
 Complete steps 1–4 above. In your own terminal, set `THREADS_APP_ID`, `THREADS_APP_SECRET` and the HTTPS callback settings. With a build that supports the CLI:
 
 ```bash
-threads-mcp auth login
-threads-mcp auth status --json
-threads-mcp profile --json
+thrd auth login
+thrd auth status --json
+thrd profile --json
 ```
 
 With a source checkout, use `pnpm dev auth login`. The command opens the browser and processes the callback automatically; do not copy authorization codes to an agent. CLI commands never open a browser except for `auth login`. If your session has expired or been revoked, sign in again.
@@ -204,7 +204,7 @@ The server requests these OAuth scopes by default:
 
 ### "Token expired"
 
-**Solution**: Run `threads-mcp auth login` again. If you signed in to a different account, restart MCP before using it.
+**Solution**: Run `thrd auth login` again. If you signed in to a different account, restart MCP before using it.
 
 ### "OAuth token store is locked"
 
@@ -231,7 +231,7 @@ Use the same local store from CLI and MCP on the same machine and process namesp
 
 1. **Never commit secrets**: Add `.threads-token.json` and any `.env` files to `.gitignore`
 2. **Use environment variables**: Store `THREADS_APP_SECRET` in environment variables, not in code
-3. **Reauthorize if needed**: Run `threads-mcp auth login` from your own terminal
+3. **Reauthorize if needed**: Run `thrd auth login` from your own terminal
 4. **Monitor app usage**: Check Meta's developer dashboard for unusual activity
 5. **Use HTTPS in production**: For production deployments, use HTTPS redirect URIs
 6. **Scope principle of least privilege**: Only request the scopes you actually need
@@ -265,10 +265,10 @@ Remember to update your Meta App's redirect URI to match: `https://threads-mcp.m
 - [Threads API Documentation](https://developers.facebook.com/docs/threads)
 - [Meta OAuth Documentation](https://developers.facebook.com/docs/facebook-login/guides/access-tokens)
 - [Threads API Permissions](https://developers.facebook.com/docs/threads/overview#permissions)
-- [GitHub Repository](https://github.com/pegasusheavy/threads-mcp)
+- [GitHub Repository](https://github.com/nampq11/thrd)
 
 ## Need Help?
 
-- 🐛 [Report an issue](https://github.com/pegasusheavy/threads-mcp/issues)
+- 🐛 [Report an issue](https://github.com/nampq11/thrd/issues)
 - 📚 [Read the main README](../README.md)
 - 💬 [MCP Protocol Documentation](https://modelcontextprotocol.io/)
