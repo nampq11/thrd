@@ -6,7 +6,7 @@ For CLI calls, pass `--json`, check the exit status, and parse stdout only on su
 
 ## Read a post or conversation
 
-1. Use a Threads API post ID. For posts on the signed-in account, run `thrd posts list --limit 10 --json` (`threads_get_threads` in MCP) and match the returned `permalink`. A URL shortcode is not an API ID. If you cannot resolve the target, ask for its ID.
+1. Use a Threads API post ID. For posts on the signed-in account, run `thrd posts list --limit 10 --include-pagination --json` (`threads_get_threads` with `limit: 10` and `includePagination: true` in MCP) and match the `permalink` in `data`. If needed, pass the returned `nextCursor` as `--after=<cursor>` (`after` in MCP), keeping the same fields and limit. Stop when `nextCursor` is `null`. If you cannot resolve the target, ask for its API ID.
 2. Run `thrd posts get 123456789 --json` (`threads_get_thread`, with `threadId` set to the ID). For replies or a full conversation, use `posts replies` or `posts conversation` with the same ID (`threads_get_replies` or `threads_get_conversation`).
 3. Return the requested details with the permalink when available. For analytics use `insights` (`threads_get_insights`); omit the ID for account-level metrics.
 

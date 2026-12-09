@@ -82,8 +82,13 @@ export const operations: readonly Operation[] = [
   operation(
     { command: ['posts', 'list'] },
     'threads_get_threads',
-    "Get the authenticated user's threads (posts) with pagination support",
-    z.object({ limit: z.number().min(1).max(100).optional(), fields }),
+    "Get the authenticated user's posts. Enable includePagination for a result with the next cursor.",
+    z.object({
+      limit: z.number().min(1).max(100).optional(),
+      fields,
+      after: z.string().min(1).optional(),
+      includePagination: z.boolean().optional(),
+    }),
     {
       limit: {
         ...number('Number of threads to retrieve (1-100, default: 25)'),
@@ -91,9 +96,12 @@ export const operations: readonly Operation[] = [
         maximum: 100,
       },
       fields: strings('Optional fields to retrieve for each thread'),
+      after: string('The previous page’s nextCursor, with the same fields and limit'),
+      includePagination: boolean('Return { data, nextCursor } instead of the posts array'),
     },
     [],
-    (client, params) => client.getThreads(params)
+    (client, { includePagination, ...params }) =>
+      includePagination ? client.getThreadsPage(params) : client.getThreads(params)
   ),
   operation(
     { command: ['posts', 'get'], positional: 'threadId' },

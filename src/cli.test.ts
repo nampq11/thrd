@@ -30,19 +30,23 @@ const graphResponses = new Map<string, unknown>([
   ['/456/conversation', conversation],
   ['/123/threads_publish', published],
 ]);
+const graphOverrides = new Map<string, (params: Record<string, unknown>) => unknown>();
 const requests: Pick<AxiosRequestConfig, 'method' | 'url' | 'params'>[] = [];
 const createAxios = axios.create.bind(axios);
 
 beforeEach(() => {
   requests.length = 0;
+  graphOverrides.clear();
   vi.spyOn(axios, 'create').mockImplementation((config) =>
     createAxios({
       ...config,
       adapter: async (request) => {
         const { method, url, params } = request;
         requests.push({ method, url, params });
-        const data =
-          method === 'post' && url === '/123/threads'
+        const override = graphOverrides.get(url ?? '');
+        const data = override
+          ? override(params)
+          : method === 'post' && url === '/123/threads'
             ? { id: 'media-container' }
             : graphResponses.get(url ?? '');
         if (!data) throw new Error(`Unexpected Graph request: ${method} ${url}`);
@@ -164,7 +168,7 @@ const examples: OperationExample[] = [
   },
 ];
 
-it.each(examples)('matches CLI $cli to MCP $tool', async (example) => {
+async function withMcp(test: (mcp: Client) => Promise<void>) {
   const mcp = new Client({ name: 'parity-test', version: '1.0.0' });
   const server = new ThreadsMCPServer();
   server.setClient(await session.connect('mcp'));
@@ -173,13 +177,23 @@ it.each(examples)('matches CLI $cli to MCP $tool', async (example) => {
   try {
     await mcp.connect(clientTransport);
     requests.length = 0;
-    const result = CallToolResultSchema.parse(
-      await mcp.callTool({ name: example.tool, arguments: example.arguments })
-    );
-    const content = result.content[0];
-    expect(content?.type).toBe('text');
-    if (content?.type !== 'text') throw new Error('Expected JSON text from MCP');
-    expect(JSON.parse(content.text)).toEqual(example.result);
+    await test(mcp);
+  } finally {
+    await mcp.close();
+  }
+}
+
+async function callToolJson(mcp: Client, name: string, args?: Record<string, unknown>) {
+  const result = CallToolResultSchema.parse(await mcp.callTool({ name, arguments: args }));
+  expect(result.isError).not.toBe(true);
+  const content = result.content[0];
+  if (content?.type !== 'text') throw new Error('Expected JSON text from MCP');
+  return JSON.parse(content.text);
+}
+
+it.each(examples)('matches CLI $cli to MCP $tool', async (example) => {
+  await withMcp(async (mcp) => {
+    expect(await callToolJson(mcp, example.tool, example.arguments)).toEqual(example.result);
     const mcpRequests = requests.splice(0);
     expect(mcpRequests[0]).toMatchObject(example.request);
     if (example.request.method === 'post') {
@@ -193,9 +207,136 @@ it.each(examples)('matches CLI $cli to MCP $tool', async (example) => {
     const cliOutput = await runCli([...example.cli, '--json'], session);
     expect(JSON.parse(cliOutput)).toEqual(example.result);
     expect(requests).toEqual(mcpRequests);
-  } finally {
-    await mcp.close();
-  }
+  });
+});
+
+it('reads an ID-only profile and selected profile and media fields through CLI and MCP', async () => {
+  graphOverrides.set('/123', ({ fields }) => {
+    if (fields === 'id') return { id: profile.id };
+    if (fields === 'id,name,is_verified') {
+      return { id: profile.id, name: 'Test User', is_verified: true, extra: 'unrequested' };
+    }
+    return profile;
+  });
+  const selectedPost = { id: post.id, permalink: post.permalink };
+  graphOverrides.set('/456', () => selectedPost);
+  graphOverrides.set('/123/threads', () => ({ data: [selectedPost] }));
+
+  const cases = [
+    { tool: 'threads_get_profile', cli: ['profile'], fields: ['id'], data: { id: profile.id } },
+    {
+      tool: 'threads_get_profile',
+      cli: ['profile'],
+      fields: ['id', 'name', 'is_verified'],
+      data: { id: profile.id, name: 'Test User', is_verified: true },
+    },
+    {
+      tool: 'threads_get_thread',
+      cli: ['posts', 'get', post.id],
+      fields: ['id', 'permalink'],
+      args: { threadId: post.id },
+      data: selectedPost,
+    },
+    {
+      tool: 'threads_get_threads',
+      cli: ['posts', 'list'],
+      fields: ['id', 'permalink'],
+      data: [selectedPost],
+    },
+  ];
+  await withMcp(async (mcp) => {
+    for (const { tool, cli, fields, args, data } of cases) {
+      expect(await callToolJson(mcp, tool, { ...args, fields })).toEqual(data);
+      expect(
+        JSON.parse(await runCli([...cli, '--fields', fields.join(','), '--json'], session))
+      ).toEqual(data);
+    }
+  });
+});
+
+it('rejects malformed known profile and media fields in selected responses', async () => {
+  graphOverrides.set('/123', ({ fields }) =>
+    fields === 'id,name' ? { id: profile.id, name: 42 } : profile
+  );
+  graphOverrides.set('/456', () => ({ id: post.id, permalink: true }));
+
+  await withMcp(async (mcp) => {
+    await expect(
+      mcp.callTool({ name: 'threads_get_profile', arguments: { fields: ['id', 'name'] } })
+    ).rejects.toThrow(/name.*Expected string/);
+    await expect(runCli(['profile', '--fields', 'id,name'], session)).rejects.toThrow(/name/);
+    await expect(
+      mcp.callTool({
+        name: 'threads_get_thread',
+        arguments: { threadId: post.id, fields: ['id', 'permalink'] },
+      })
+    ).rejects.toThrow(/permalink.*Expected string/);
+    await expect(
+      runCli(['posts', 'get', post.id, '--fields', 'id,permalink'], session)
+    ).rejects.toThrow(/permalink/);
+  });
+});
+
+it('returns the next cursor opt-in and passes it to Graph for the last page', async () => {
+  const cursor = 'next+/cursor=';
+  graphOverrides.set('/123/threads', ({ after }) => {
+    if (after === cursor) {
+      return { data: [{ id: 'last-post' }], paging: { cursors: { after: 'last-cursor' } } };
+    }
+    return {
+      data: [{ id: 'first-post' }],
+      paging: {
+        cursors: { after: cursor },
+        next: 'https://graph.threads.net/v1.0/123/threads?access_token=test-token',
+      },
+    };
+  });
+
+  const cli = ['posts', 'list', '--fields', 'id', '--limit', '1', '--json'];
+  const args = { fields: ['id'], limit: 1 };
+  await withMcp(async (mcp) => {
+    expect(await callToolJson(mcp, 'threads_get_threads', args)).toEqual([{ id: 'first-post' }]);
+    expect(JSON.parse(await runCli(cli, session))).toEqual([{ id: 'first-post' }]);
+
+    const mcpFirst = await callToolJson(mcp, 'threads_get_threads', {
+      ...args,
+      includePagination: true,
+    });
+    const cliFirst = JSON.parse(await runCli([...cli, '--include-pagination'], session));
+    expect(mcpFirst).toEqual({ data: [{ id: 'first-post' }], nextCursor: cursor });
+    expect(cliFirst).toEqual(mcpFirst);
+
+    const mcpSecond = await callToolJson(mcp, 'threads_get_threads', {
+      ...args,
+      includePagination: true,
+      after: mcpFirst.nextCursor,
+    });
+    const cliSecond = JSON.parse(
+      await runCli([...cli, '--include-pagination', '--after', cliFirst.nextCursor], session)
+    );
+    expect(mcpSecond).toEqual({ data: [{ id: 'last-post' }], nextCursor: null });
+    expect(cliSecond).toEqual(mcpSecond);
+    for (const request of requests.slice(-2)) {
+      expect(request.params).toMatchObject({ fields: 'id', limit: 1, after: cursor });
+    }
+  });
+});
+
+it('returns a terminal envelope for an empty page and ignores paging metadata by default', async () => {
+  await withMcp(async (mcp) => {
+    graphOverrides.set('/123/threads', () => ({ data: [] }));
+    const empty = { data: [], nextCursor: null };
+    expect(await callToolJson(mcp, 'threads_get_threads', { includePagination: true })).toEqual(
+      empty
+    );
+    expect(
+      JSON.parse(await runCli(['posts', 'list', '--include-pagination', '--json'], session))
+    ).toEqual(empty);
+
+    graphOverrides.set('/123/threads', () => ({ data: [], paging: { cursors: { after: 7 } } }));
+    expect(await callToolJson(mcp, 'threads_get_threads')).toEqual([]);
+    expect(JSON.parse(await runCli(['posts', 'list', '--json'], session))).toEqual([]);
+  });
 });
 
 it('explains how to pass flag-like post text without publishing it by mistake', async () => {

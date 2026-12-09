@@ -179,6 +179,15 @@ The package provides `thrd` and the compatibility command `threads-mcp`. From a 
 | Conversation | `thrd posts conversation 123456789`                                     |
 | Reply        | `thrd posts reply 123456789 --text "Thanks!"`                           |
 
+Use `thrd profile --fields id --json` to read only the account ID. To page through posts, request an envelope with `data` and `nextCursor`.
+
+```bash
+thrd posts list --limit 10 --include-pagination --json
+thrd posts list --limit 10 --include-pagination --after '<nextCursor>' --json
+```
+
+Pass the returned cursor as `--after`, keep the same `--limit` and `--fields` across pages, and stop when `nextCursor` is `null`. MCP clients use `includePagination: true` and `after` on `threads_get_threads`. With pagination output disabled, both interfaces return the posts array.
+
 Publishing and replying write to Threads immediately. To guard against posting from the wrong account, pass its user ID as `--expected-user-id` in the CLI or `expectedUserId` to the MCP write tool. Append `--help` to a command for all flags, or run `thrd skill` for workflows covering reads, confirmed writes, and error recovery.
 
 Install [`skills/threads/`](skills/threads/) in your agent's skill directory, or run `npx skills add nampq11/threads-mcp --skill threads` from the project that should load it once the skill is available on the default branch. The skill uses configured MCP tools or falls back to the CLI.
@@ -341,9 +350,9 @@ const client = new ThreadsClient({
 
 #### Methods
 
-- `getProfile(fields?: string[]): Promise<ThreadsUser>`
-- `getThreads(params?: GetMediaParams): Promise<ThreadsMedia[]>`
-- `getThread(threadId: string, fields?: string[]): Promise<ThreadsMedia>`
+- `getProfile()` returns a `ThreadsUser`. Pass field names to get a `SelectedThreadsUser`.
+- `getThreads(params?)` returns a posts array. `getThreadsPage(params?)` returns `data` and `nextCursor`. Both accept `limit`, `fields`, and `after`.
+- `getThread(threadId)` returns a `ThreadsMedia`. Pass field names as the second argument to get a `SelectedThreadsMedia`.
 - `createThread(params: CreateThreadParams): Promise<CreateThreadResponse>`
 - `getThreadInsights(threadId: string, params: GetInsightsParams): Promise<ThreadsInsights[]>`
 - `getUserInsights(params: GetInsightsParams): Promise<ThreadsInsights[]>`

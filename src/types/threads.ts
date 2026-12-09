@@ -36,6 +36,10 @@ export const ThreadsMediaSchema = z.object({
   is_quote_post: z.boolean().optional(),
 });
 
+// Graph always returns the ID. Explicit field selection can omit all other fields.
+export const SelectedThreadsUserSchema = ThreadsUserSchema.partial().required({ id: true });
+export const SelectedThreadsMediaSchema = ThreadsMediaSchema.partial().required({ id: true });
+
 export const ThreadsInsightsSchema = z.object({
   name: z.string(),
   period: z.string(),
@@ -95,6 +99,14 @@ export const CreateThreadResponseSchema = z.object({
 
 export type ThreadsUser = z.infer<typeof ThreadsUserSchema>;
 export type ThreadsMedia = z.infer<typeof ThreadsMediaSchema>;
+export type SelectedThreadsUser = z.infer<typeof SelectedThreadsUserSchema> &
+  Record<string, unknown>;
+export type SelectedThreadsMedia = z.infer<typeof SelectedThreadsMediaSchema> &
+  Record<string, unknown>;
+export interface ThreadsPage<T extends SelectedThreadsMedia = SelectedThreadsMedia> {
+  data: T[];
+  nextCursor: string | null;
+}
 export type ThreadsInsights = z.infer<typeof ThreadsInsightsSchema>;
 export type ThreadsReplies = z.infer<typeof ThreadsRepliesSchema>;
 export type ThreadsConversation = z.infer<typeof ThreadsConversationSchema>;
@@ -130,6 +142,7 @@ export interface CreateThreadParams {
 export interface GetMediaParams {
   fields?: string[];
   limit?: number;
+  after?: string;
 }
 
 export interface GetInsightsParams {
