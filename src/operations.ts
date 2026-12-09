@@ -61,6 +61,8 @@ const replyControls: ['everyone', 'accounts_you_follow', 'mentioned_only'] = [
   'mentioned_only',
 ];
 const replyControl = z.enum(replyControls).optional();
+const expectedUserId = z.string().min(1).optional();
+const expectedUserIdProperty = string('Only publish if signed in as this Threads user ID');
 const getRepliesSchema = z.object({ threadId, fields, reverse: z.boolean().optional() });
 
 export const operations: readonly Operation[] = [
@@ -118,6 +120,7 @@ export const operations: readonly Operation[] = [
         .refine((id) => id.trim().length > 0, 'Reply target cannot be blank')
         .optional(),
       replyControl,
+      expectedUserId,
     }),
     {
       text: string('The text content of the thread'),
@@ -125,9 +128,13 @@ export const operations: readonly Operation[] = [
       videoUrl: string('URL of a video to include (must be publicly accessible)'),
       replyToId: string('The ID of the thread to reply to'),
       replyControl: { ...string('Who can reply to this thread'), enum: replyControls },
+      expectedUserId: expectedUserIdProperty,
     },
     [],
-    (client, params) => client.createThread(params)
+    (client, { expectedUserId, ...params }) => {
+      if (expectedUserId !== undefined) client.assertUserId(expectedUserId);
+      return client.createThread(params);
+    }
   ),
   operation(
     { command: ['insights'], positional: 'threadId' },
@@ -181,13 +188,17 @@ export const operations: readonly Operation[] = [
     { command: ['posts', 'reply'], positional: 'threadId' },
     'threads_reply_to_thread',
     'Reply to an existing thread',
-    z.object({ threadId, text: z.string().min(1), replyControl }),
+    z.object({ threadId, text: z.string().min(1), replyControl, expectedUserId }),
     {
       threadId: string('The ID of the thread to reply to'),
       text: string('The text content of the reply'),
       replyControl: { ...string('Who can reply to this reply'), enum: replyControls },
+      expectedUserId: expectedUserIdProperty,
     },
     ['threadId', 'text'],
-    (client, params) => client.replyToThread(params.threadId, params.text, params.replyControl)
+    (client, { expectedUserId, threadId, text, replyControl }) => {
+      if (expectedUserId !== undefined) client.assertUserId(expectedUserId);
+      return client.replyToThread(threadId, text, replyControl);
+    }
   ),
 ];

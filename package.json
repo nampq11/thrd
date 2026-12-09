@@ -9,7 +9,9 @@
     "dist/**/*.js.map",
     "dist/**/*.d.ts",
     "dist/**/*.d.ts.map",
-    "skills/threads/SKILL.md"
+    "docs/OAUTH_SETUP.md",
+    "skills/threads/SKILL.md",
+    "skills/threads/references/usage.md"
   ],
   "bin": {
     "threads-mcp": "dist/index.js"
@@ -25,7 +27,7 @@
     "format": "prettier --write \"src/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\"",
     "prepare": "husky",
-    "check:package": "node scripts/check-package.mjs",
+    "check:package": "tsx scripts/check-package.ts",
     "prepublishOnly": "pnpm build && pnpm check:package"
   },
   "keywords": [

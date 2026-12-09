@@ -299,6 +299,7 @@ export class OAuthServer {
     return tokenManager;
   }
 
+  /** Read a locally unexpired session without opening a browser or calling Meta. */
   async requireSavedToken(): Promise<StoredToken> {
     const token = await this.tokens.load();
     if (!token || !this.isTokenValid(token)) {

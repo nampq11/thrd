@@ -49,6 +49,17 @@ describe('threads-mcp executable', () => {
     });
   });
 
+  it('honors appended help without authenticating or executing the command', async () => {
+    await expect(run('posts', 'get', '123', '--help')).resolves.toMatchObject({
+      stdout: expect.stringContaining('Usage: threads-mcp posts get <id>'),
+      stderr: '',
+    });
+    await expect(run('auth', 'login', '--help')).resolves.toMatchObject({
+      stdout: expect.stringContaining('Usage: threads-mcp auth login'),
+      stderr: '',
+    });
+  });
+
   it('rejects login without app credentials and tells CLI reads how to authenticate', async () => {
     await expect(run('auth', 'login')).rejects.toMatchObject({
       code: 1,

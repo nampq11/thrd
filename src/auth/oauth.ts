@@ -181,7 +181,7 @@ export function describeOAuthFailure(action: string, error: unknown): string {
 export class TokenManager {
   private oauth: ThreadsOAuth;
   private token: StoredToken | null = null;
-  private pendingRefresh: Promise<StoredToken> | null = null;
+  private pendingToken: Promise<StoredToken> | null = null;
   private refreshBuffer = 7 * 24 * 60 * 60 * 1000; // 7 days before expiry
 
   constructor(
@@ -206,21 +206,15 @@ export class TokenManager {
       throw new Error('No token available. Please authenticate first.');
     }
 
-    // Check if token needs refresh (7 days before expiry)
-    const now = Date.now();
-    const timeUntilExpiry = this.token.expiresAt - now;
-
-    if (timeUntilExpiry >= this.refreshBuffer) return this.token.accessToken;
-
-    this.pendingRefresh ??= this.refreshToken(this.token)
+    this.pendingToken ??= this.resolveToken(this.token)
       .then((token) => {
         this.token = token;
         return token;
       })
       .finally(() => {
-        this.pendingRefresh = null;
+        this.pendingToken = null;
       });
-    return (await this.pendingRefresh).accessToken;
+    return (await this.pendingToken).accessToken;
   }
 
   /**
@@ -243,10 +237,8 @@ export class TokenManager {
     return this.token.expiresAt > Date.now();
   }
 
-  /**
-   * Refresh the current token
-   */
-  private async refreshToken(cached: StoredToken): Promise<StoredToken> {
+  private async resolveToken(cached: StoredToken): Promise<StoredToken> {
+    // A separate CLI login may replace a token before expiry. The client remains bound to its original account.
     const previous = this.store ? await this.store.loadForUser(cached.userId) : cached;
     if (previous.expiresAt - Date.now() >= this.refreshBuffer) return previous;
     if (previous.expiresAt <= Date.now()) {

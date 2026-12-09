@@ -86,6 +86,13 @@ export class ThreadsClient {
     );
   }
 
+  /** Reject a write if this client is bound to a different account than the caller approved. */
+  assertUserId(expectedUserId: string): void {
+    if (this.config.userId !== expectedUserId) {
+      throw new Error('The signed-in Threads account does not match the expected user ID.');
+    }
+  }
+
   /**
    * Get the authenticated user's profile
    */

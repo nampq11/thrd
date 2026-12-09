@@ -310,6 +310,21 @@ describe('OAuthServer', () => {
     }
   });
 
+  it('uses the latest token for the same account without switching accounts', async () => {
+    const store = new TokenStore('app-id', tokenStorePath);
+    const expiresAt = Date.now() + 60 * 24 * 60 * 60 * 1000;
+    await store.saveLogin({ accessToken: 'first-token', userId: '123', expiresAt });
+    const oauth = new OAuthServer({ appId: 'app-id', appSecret: 'secret', tokenStorePath });
+    const running = await oauth.getTokenManager({ interactive: false });
+    await expect(running.getToken()).resolves.toBe('first-token');
+
+    await store.saveLogin({ accessToken: 'new-token', userId: '123', expiresAt });
+    await expect(running.getToken()).resolves.toBe('new-token');
+
+    await store.saveLogin({ accessToken: 'other-token', userId: '456', expiresAt });
+    await expect(running.getToken()).rejects.toThrow(/account changed.*restart MCP/i);
+  });
+
   it('rejects a cached token owned by a different Meta app', async () => {
     await fs.writeFile(
       tokenStorePath,

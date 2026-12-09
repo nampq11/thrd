@@ -162,7 +162,7 @@ Both modes use `~/.threads-mcp/app-<app-id>/.threads-token.json` by default. Set
 
 If the token path contains invalid or older-format data, login fails without replacing it. Move the file aside or choose a different `THREADS_TOKEN_PATH` before signing in.
 
-Use a separate path for each account or Meta app. Stop the MCP server before signing in to a different account on the same path, then restart it so it picks up the new account.
+Use a separate path for each account or Meta app. CLI and MCP pick up a replacement token for the same account on their next request. Restart MCP if you sign in to a different account on the same path; the running server refuses to switch accounts.
 
 ### Automatic Token Refresh
 
@@ -204,7 +204,7 @@ The server requests these OAuth scopes by default:
 
 ### "Token expired"
 
-**Solution**: Run `threads-mcp auth login` again. Restart any running MCP server so it uses the new credentials.
+**Solution**: Run `threads-mcp auth login` again. If you signed in to a different account, restart MCP before using it.
 
 ### "OAuth token store is locked"
 

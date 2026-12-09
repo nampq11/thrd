@@ -179,7 +179,7 @@ From a source checkout, use `pnpm dev auth login` instead. CLI and MCP expose th
 | Conversation | `threads-mcp posts conversation 123456789`                                     |
 | Reply        | `threads-mcp posts reply 123456789 --text "Thanks!"`                           |
 
-Publishing and replying write to Threads immediately. Append `--help` to a command for all flags, or run `threads-mcp skill` for the agent guide bundled with this CLI.
+Publishing and replying write to Threads immediately. To guard against posting from the wrong account, pass its user ID as `--expected-user-id` in the CLI or `expectedUserId` to the MCP write tool. Append `--help` to a command for all flags, or run `threads-mcp skill` for workflows covering reads, confirmed writes, and error recovery.
 
 Install [`skills/threads/`](skills/threads/) in your agent's skill directory, or run `npx skills add nampq11/threads-mcp --skill threads` from the project that should load it once the skill is available on the fork. The skill uses configured MCP tools or falls back to the CLI.
 

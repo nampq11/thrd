@@ -139,13 +139,27 @@ const examples: OperationExample[] = [
   },
   {
     tool: 'threads_reply_to_thread',
-    cli: ['posts', 'reply', '456', '--text', 'Thanks!', '--reply-control', 'mentioned_only'],
-    arguments: { threadId: '456', text: 'Thanks!', replyControl: 'mentioned_only' },
+    cli: [
+      'posts',
+      'reply',
+      '456',
+      '--text=--help',
+      '--reply-control',
+      'mentioned_only',
+      '--expected-user-id',
+      '123',
+    ],
+    arguments: {
+      threadId: '456',
+      text: '--help',
+      replyControl: 'mentioned_only',
+      expectedUserId: '123',
+    },
     result: published,
     request: {
       method: 'post',
       url: '/123/threads',
-      params: { reply_to_id: '456', text: 'Thanks!', reply_control: 'mentioned_only' },
+      params: { reply_to_id: '456', text: '--help', reply_control: 'mentioned_only' },
     },
   },
 ];
@@ -183,6 +197,23 @@ it.each(examples)('matches CLI $cli to MCP $tool', async (example) => {
     await mcp.close();
   }
 });
+
+it('explains how to pass flag-like post text without publishing it by mistake', async () => {
+  await expect(runCli(['posts', 'create', '--text', '--hello'], session)).rejects.toThrow(
+    /--text=/
+  );
+  expect(requests).toEqual([]);
+});
+
+it.each([{ command: ['posts', 'create'] }, { command: ['posts', 'reply', '456'] }])(
+  'refuses a write when the signed-in account differs from the approved account ($command)',
+  async ({ command }) => {
+    await expect(
+      runCli([...command, '--text', 'Hello', '--expected-user-id', '999'], session)
+    ).rejects.toThrow(/signed-in Threads account.*expected user ID/i);
+    expect(requests).toEqual([]);
+  }
+);
 
 it('rejects an invalid media URL before sending a publish request', async () => {
   await expect(runCli(['posts', 'create', '--image-url', 'not-a-url'], session)).rejects.toThrow(

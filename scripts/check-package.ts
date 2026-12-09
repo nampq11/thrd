@@ -22,7 +22,9 @@ const expected = new Set([
   'LICENSE',
   'README.md',
   'package.json',
+  'docs/OAUTH_SETUP.md',
   'skills/threads/SKILL.md',
+  'skills/threads/references/usage.md',
   ...config.fileNames
     .flatMap((file) => ts.getOutputFileNames(config, file, !ts.sys.useCaseSensitiveFileNames))
     .map((file) => relative(process.cwd(), file).split(sep).join('/')),
