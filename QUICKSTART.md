@@ -11,7 +11,7 @@ Get up and running with thrd in 5 minutes!
 ## Installation
 
 ```bash
-git clone https://github.com/nampq11/thrd.git
+git clone https://github.com/nampq11/threads-mcp.git thrd
 cd thrd
 
 # Install dependencies

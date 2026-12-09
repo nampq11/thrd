@@ -85,7 +85,7 @@ pnpm install -g @pegasusheavy/threads-mcp
 
 ```bash
 # Clone the repository
-git clone https://github.com/nampq11/thrd.git
+git clone https://github.com/nampq11/threads-mcp.git thrd
 cd thrd
 
 # Install dependencies
@@ -181,7 +181,7 @@ The package provides `thrd` and the compatibility command `threads-mcp`. From a 
 
 Publishing and replying write to Threads immediately. To guard against posting from the wrong account, pass its user ID as `--expected-user-id` in the CLI or `expectedUserId` to the MCP write tool. Append `--help` to a command for all flags, or run `thrd skill` for workflows covering reads, confirmed writes, and error recovery.
 
-Install [`skills/threads/`](skills/threads/) in your agent's skill directory, or run `npx skills add nampq11/thrd --skill threads` from the project that should load it once the skill is available on the default branch. The skill uses configured MCP tools or falls back to the CLI.
+Install [`skills/threads/`](skills/threads/) in your agent's skill directory, or run `npx skills add nampq11/threads-mcp --skill threads` from the project that should load it once the skill is available on the default branch. The skill uses configured MCP tools or falls back to the CLI.
 
 ### Running the Server
 
@@ -406,7 +406,7 @@ Copyright (c) 2025 Pegasus Heavy Industries LLC
 ## Support
 
 - 📚 [Threads API Documentation](https://developers.facebook.com/docs/threads)
-- 🐛 [Report Issues](https://github.com/nampq11/thrd/issues)
+- 🐛 [Report Issues](https://github.com/nampq11/threads-mcp/issues)
 - 💬 [MCP Protocol Documentation](https://modelcontextprotocol.io/)
 
 ## Acknowledgments
