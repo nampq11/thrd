@@ -71,18 +71,25 @@ export const MarketingGrantSchema = z.discriminatedUnion('scope', [
     .strict(),
 ]);
 
+const webUrl = z
+  .string()
+  .url()
+  .refine((url) => /^https?:\/\//i.test(url), 'Expected an HTTP(S) URL');
+
 export const MarketingDraftContentSchema = z.object({
   objective: z.string().trim().min(1),
-  text: z.string().min(1),
+  text: z.string().refine((text) => text.trim().length > 0, 'Expected non-empty text'),
   media: z
     .object({
       type: z.enum(['image', 'video']),
-      url: z.string().url(),
+      url: webUrl,
     })
     .optional(),
-  linkUrl: z.string().url().optional(),
+  linkUrl: webUrl.optional(),
   callToAction: z.string().trim().min(1).optional(),
 });
+
+export const MarketingDraftProfileSchema = z.object({ profileId: id, profileVersion: revision });
 
 const draftFields = {
   ...accountScope,
@@ -93,6 +100,7 @@ const draftFields = {
   revision,
   contentRevision: revision,
   content: MarketingDraftContentSchema,
+  profile: MarketingDraftProfileSchema.optional(),
 };
 
 const approval = z.object({
@@ -154,6 +162,11 @@ export const MarketingDraftSchema = z
 const createFields = { ...accountScope, idempotencyKey };
 const updateFields = { ...createFields, draftId: id, expectedRevision: revision };
 
+export const MarketingCancelScheduleSchema = z.object({
+  ...updateFields,
+  operation: z.literal('draft.cancelSchedule'),
+});
+
 // Identity comes from the authenticated session, never from mutation input.
 export const MarketingMutationSchema = z.discriminatedUnion('operation', [
   z.object({
@@ -161,11 +174,13 @@ export const MarketingMutationSchema = z.discriminatedUnion('operation', [
     operation: z.literal('draft.create'),
     campaignId: id,
     content: MarketingDraftContentSchema,
+    profile: MarketingDraftProfileSchema.optional(),
   }),
   z.object({
     ...updateFields,
     operation: z.literal('draft.edit'),
     content: MarketingDraftContentSchema,
+    profile: MarketingDraftProfileSchema.optional(),
   }),
   z.object({
     ...updateFields,
@@ -180,6 +195,7 @@ export const MarketingMutationSchema = z.discriminatedUnion('operation', [
     ...updateFields,
     operation: z.literal('post.publish'),
   }),
+  MarketingCancelScheduleSchema,
 ]);
 
 const errorFields = { message: z.string().min(1) };
@@ -214,5 +230,7 @@ export type MarketingAccount = z.infer<typeof MarketingAccountSchema>;
 export type MarketingCampaign = z.infer<typeof MarketingCampaignSchema>;
 export type MarketingGrant = z.infer<typeof MarketingGrantSchema>;
 export type MarketingDraft = z.infer<typeof MarketingDraftSchema>;
+export type MarketingDraftProfile = z.infer<typeof MarketingDraftProfileSchema>;
 export type MarketingMutation = z.infer<typeof MarketingMutationSchema>;
 export type MarketingMutationResult = z.infer<typeof MarketingMutationResultSchema>;
+export type MarketingError = z.infer<typeof MarketingErrorSchema>;

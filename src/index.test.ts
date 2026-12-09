@@ -120,4 +120,22 @@ describe('thrd executable', () => {
       await transport.close();
     }
   });
+
+  it('starts marketing MCP without a local Threads session', async () => {
+    const mcp = new Client({ name: 'marketing-integration-test', version: '1.0.0' });
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [...launchArgs, 'marketing', 'mcp'],
+      env,
+      cwd: workspace,
+      stderr: 'pipe',
+    });
+    try {
+      await mcp.connect(transport, { timeout: 3000 });
+      const { tools } = await mcp.listTools();
+      expect(tools.map((tool) => tool.name)).toContain('marketing_workspace_status');
+    } finally {
+      await transport.close();
+    }
+  });
 });

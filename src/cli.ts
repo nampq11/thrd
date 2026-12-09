@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { ThreadsAPIError } from './client/threads-client.js';
 import { describeGraphFailure } from './graph-error.js';
+import { MarketingClient, marketingOperations } from './marketing/adapter.js';
 import { operations } from './operations.js';
 import type { ThreadsSession } from './session.js';
 
@@ -52,6 +53,7 @@ const usage = `Usage: thrd [command]
   (no arguments)             Start MCP on stdio
   auth login [--json]        ${authDescriptions.login}
   auth status [--json]       ${authDescriptions.status}
+  marketing --help          Show marketing workspace commands
   ${operations.map(synopsis).join('\n  ')}
   skill                      Print the agent guide for this CLI
   -h, --help                 Show this help (or append --help to a Threads command)`;
@@ -128,13 +130,57 @@ function parseInput(operation: Operation, args: string[]) {
   return { json, input: Object.fromEntries(input) };
 }
 
-export async function runCli(args: string[], session: ThreadsSession): Promise<string> {
+async function runMarketingCli(args: string[], client: MarketingClient): Promise<string> {
+  const [name, ...flags] = args;
+  if (!name || wantsHelp(args)) {
+    const operation = marketingOperations.find((entry) => entry.name === name);
+    if (operation) {
+      return `Usage: thrd marketing ${operation.name} --input '<JSON object>' [--json]\n\n${operation.tool.description}\n${JSON.stringify(operation.tool.inputSchema, null, 2)}`;
+    }
+    const commands = marketingOperations
+      .map((entry) => `  ${entry.name.padEnd(24)} ${entry.tool.description}`)
+      .join('\n');
+    return `Usage: thrd marketing <operation> --input '<JSON object>' [--json]\n       thrd marketing mcp\n       thrd marketing serve\n       thrd marketing worker [--once]\n\n${commands}\n\nConfigure THRD_MARKETING_URL and THRD_MARKETING_TOKEN for this workspace.`;
+  }
+  const operation = marketingOperations.find((entry) => entry.name === name);
+  if (!operation) throw new UsageError('Unknown marketing operation.');
+
+  let input: string | undefined;
+  let json = false;
+  for (let index = 0; index < flags.length; index++) {
+    const flag = flags[index];
+    if (flag === '--json' && !json) {
+      json = true;
+    } else if ((flag === '--input' || flag.startsWith('--input=')) && input === undefined) {
+      input = flag === '--input' ? flags[++index] : flag.slice('--input='.length);
+      if (!input) throw new UsageError('--input needs a JSON object.');
+    } else {
+      throw new UsageError('Unexpected or repeated argument.');
+    }
+  }
+  if (input === undefined) throw new UsageError('--input needs a JSON object.');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input);
+  } catch {
+    throw new UsageError('--input needs valid JSON.');
+  }
+  return JSON.stringify(await client.execute(operation, parsed), null, json ? 0 : 2);
+}
+
+export async function runCli(
+  args: string[],
+  session: ThreadsSession,
+  marketing = new MarketingClient()
+): Promise<string> {
   const [command, subcommand, ...rest] = args;
   if (args.length === 1 && (command === '-h' || command === '--help')) return usage;
   if (args.length === 1 && command === 'skill') {
     const guide = new URL('../skills/threads/references/usage.md', import.meta.url);
     return (await readFile(guide, 'utf8')).trimEnd();
   }
+
+  if (command === 'marketing') return runMarketingCli(args.slice(1), marketing);
 
   if (command === 'auth' && (subcommand === 'login' || subcommand === 'status')) {
     if (wantsHelp(rest)) {

@@ -23,6 +23,13 @@ thrd provides a CLI, a Model Context Protocol (MCP) server, and an agent skill f
 - ✅ **Well Tested** - >90% test coverage with Vitest
 - 🔄 **Modern Stack** - Built with latest npm packages and best practices
 
+## Marketing workspace
+
+Run `thrd marketing serve` to connect a Threads account in the browser, confirm a
+product profile, and review and schedule drafts. `thrd marketing mcp` and the
+Agent Skill + CLI share the workspace's drafts and permissions.
+[Marketing workspace setup](https://github.com/nampq11/thrd/blob/main/docs/MARKETING_WORKSPACE.md)
+
 ## Available Tools
 
 The server provides the following MCP tools:
