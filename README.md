@@ -1,6 +1,6 @@
-# Threads MCP Server
+# thrd
 
-A powerful Model Context Protocol (MCP) server for integrating with the Threads.com API. This server provides comprehensive tools for creating, reading, and managing Threads content programmatically.
+thrd provides a CLI, a Model Context Protocol (MCP) server, and an agent skill for reading, publishing, and managing content on Meta Threads.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue.svg)](https://www.typescriptlang.org/)
@@ -13,6 +13,7 @@ A powerful Model Context Protocol (MCP) server for integrating with the Threads.
 
 - 🚀 **Complete Threads API Integration** - Full support for Threads.com API v1.0
 - 🔧 **MCP Protocol** - Standard Model Context Protocol implementation
+- 💻 **CLI and Agent Skill** - Sign in with OAuth and use all Threads tools without starting MCP
 - 📊 **Analytics & Insights** - Access engagement metrics and analytics
 - 💬 **Conversation Management** - Create threads, replies, and manage conversations
 - 🎯 **Type-Safe** - Full TypeScript support with Zod schema validation
@@ -77,15 +78,15 @@ That's it! No manual OAuth flow needed. 🎉
 ### From npm (when published)
 
 ```bash
-pnpm install -g threads-mcp
+pnpm install -g @pegasusheavy/threads-mcp
 ```
 
 ### From Source
 
 ```bash
 # Clone the repository
-git clone https://github.com/PegasusHeavyIndustries/threads-mcp.git
-cd threads-mcp
+git clone https://github.com/nampq11/threads-mcp.git thrd
+cd thrd
 
 # Install dependencies
 pnpm install
@@ -152,6 +153,35 @@ If you prefer to use pre-generated tokens:
 See [OAuth Setup Guide](docs/OAUTH_SETUP.md) for manual OAuth flow instructions.
 
 ## Usage
+
+### CLI and Agent Skill
+
+After [setting up Meta OAuth and the HTTPS callback](docs/OAUTH_SETUP.md#step-3-configure-https-for-the-redirect-uri), set the same `THREADS_APP_ID` and `THREADS_APP_SECRET` in your terminal and MCP host. Use a build that includes the CLI:
+
+```bash
+thrd auth login
+thrd auth status --json
+thrd profile --json
+thrd posts list --limit 10 --json
+thrd posts get 123456789 --json
+```
+
+The package provides `thrd` and the compatibility command `threads-mcp`. From a source checkout, use `pnpm dev auth login`. CLI and MCP expose the same Threads operations and accept the same input fields. OAuth login and status are local CLI commands, not MCP tools.
+
+| Operation    | CLI example                                                             |
+| ------------ | ----------------------------------------------------------------------- |
+| Profile      | `thrd profile --json`                                                   |
+| List posts   | `thrd posts list --limit 10 --json`                                     |
+| Read post    | `thrd posts get 123456789`                                              |
+| Publish post | `thrd posts create --text "Hello Threads"`                              |
+| Insights     | `thrd insights --metrics views,likes` (add a post ID for post insights) |
+| Replies      | `thrd posts replies 123456789 --reverse`                                |
+| Conversation | `thrd posts conversation 123456789`                                     |
+| Reply        | `thrd posts reply 123456789 --text "Thanks!"`                           |
+
+Publishing and replying write to Threads immediately. To guard against posting from the wrong account, pass its user ID as `--expected-user-id` in the CLI or `expectedUserId` to the MCP write tool. Append `--help` to a command for all flags, or run `thrd skill` for workflows covering reads, confirmed writes, and error recovery.
+
+Install [`skills/threads/`](skills/threads/) in your agent's skill directory, or run `npx skills add nampq11/threads-mcp --skill threads` from the project that should load it once the skill is available on the default branch. The skill uses configured MCP tools or falls back to the CLI.
 
 ### Running the Server
 
@@ -234,7 +264,7 @@ Configure your MCP client (like Claude Desktop) to use this server:
 ### Project Structure
 
 ```
-threads-mcp/
+thrd/
 ├── src/
 │   ├── client/           # Threads API client
 │   │   ├── __tests__/    # Client tests
@@ -376,7 +406,7 @@ Copyright (c) 2025 Pegasus Heavy Industries LLC
 ## Support
 
 - 📚 [Threads API Documentation](https://developers.facebook.com/docs/threads)
-- 🐛 [Report Issues](https://github.com/PegasusHeavyIndustries/threads-mcp/issues)
+- 🐛 [Report Issues](https://github.com/nampq11/threads-mcp/issues)
 - 💬 [MCP Protocol Documentation](https://modelcontextprotocol.io/)
 
 ## Acknowledgments

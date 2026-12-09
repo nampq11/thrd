@@ -1,98 +1,28 @@
 #!/usr/bin/env node
 
+import { describeCliFailure, runCli, UsageError } from './cli.js';
 import { ThreadsMCPServer } from './server.js';
-import { ThreadsClient } from './client/threads-client.js';
-import { OAuthServer, parseOAuthServerConfig } from './auth/oauth-server.js';
+import { ThreadsSession } from './session.js';
 
-async function main() {
-  // Check for OAuth credentials first (new preferred method)
-  const appId = process.env.THREADS_APP_ID;
-  const appSecret = process.env.THREADS_APP_SECRET;
-
-  // Fallback to manual token method
-  const accessToken = process.env.THREADS_ACCESS_TOKEN;
-  const userId = process.env.THREADS_USER_ID;
-
-  try {
-    let client: ThreadsClient;
-
-    if (appId && appSecret) {
-      // New OAuth flow - automatic authentication
-      console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-      console.error('🔐 Threads MCP Server - OAuth 2.0 Authentication');
-      console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-      console.error('');
-
-      const oauthServer = new OAuthServer({
-        appId,
-        appSecret,
-        ...parseOAuthServerConfig(process.env),
-      });
-      console.error(
-        `🔗 OAuth redirect URI (must be registered in your Meta app): ${oauthServer.redirectUri}`
-      );
-
-      console.error('🔍 Checking for existing authentication...');
-      const tokenManager = await oauthServer.getTokenManager();
-
-      client = new ThreadsClient({
-        accessToken: '', // Not used with tokenManager
-        userId: tokenManager.getUserId(),
-        tokenManager: tokenManager,
-      });
-
-      console.error('');
-      console.error('✅ Authentication successful!');
-      console.error(`👤 User ID: ${tokenManager.getUserId()}`);
-      console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-      console.error('');
-    } else if (accessToken && userId) {
-      // Legacy manual token method
-      console.error('⚠️  Using manual token authentication (legacy method)');
-      console.error('   Consider switching to OAuth with THREADS_APP_ID and THREADS_APP_SECRET');
-
-      client = new ThreadsClient({
-        accessToken,
-        userId,
-      });
-
-      // Validate token on startup
-      const isValid = await client.validateToken();
-      if (!isValid) {
-        console.error('❌ Error: Invalid access token or user ID');
-        process.exit(1);
-      }
-    } else {
-      console.error('❌ Error: Missing authentication credentials');
-      console.error('');
-      console.error('Option 1 (Recommended): OAuth Authentication');
-      console.error('  Set these environment variables:');
-      console.error('    THREADS_APP_ID="your-app-id"');
-      console.error('    THREADS_APP_SECRET="your-app-secret"');
-      console.error('');
-      console.error('  Get these from: https://developers.facebook.com/');
-      console.error('  The server will automatically handle OAuth flow on first run.');
-      console.error('');
-      console.error('Option 2 (Legacy): Manual Token');
-      console.error('  Set these environment variables:');
-      console.error('    THREADS_ACCESS_TOKEN="your-access-token"');
-      console.error('    THREADS_USER_ID="your-user-id"');
-      console.error('');
-      process.exit(1);
-    }
-
-    const server = new ThreadsMCPServer();
-    server.setClient(client);
-
-    console.error('🚀 Threads MCP Server starting...');
-    await server.run();
-  } catch (error) {
-    console.error('❌ Failed to start server:', error);
-    process.exit(1);
+async function main(args: string[]) {
+  const session = new ThreadsSession(process.env);
+  if (args.length > 0) {
+    console.log(await runCli(args, session));
+    return;
   }
+
+  const client = await session.connect('mcp');
+  const server = new ThreadsMCPServer();
+  server.setClient(client);
+  await server.run();
 }
 
-main().catch((error) => {
-  console.error('❌ Unhandled error:', error);
-  process.exit(1);
+main(process.argv.slice(2)).catch((error: unknown) => {
+  if (error instanceof UsageError) {
+    console.error(`${error.message} Run \`thrd --help\`.`);
+    process.exitCode = 2;
+  } else {
+    console.error(describeCliFailure(error));
+    process.exitCode = 1;
+  }
 });

@@ -27,5 +27,11 @@ pnpm run build || {
   exit 1
 }
 
+echo "📦 Checking package contents..."
+pnpm check:package || {
+  echo "❌ Package contents check failed."
+  exit 1
+}
+
 echo "✅ All pre-push checks passed!"
 

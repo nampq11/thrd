@@ -45,6 +45,10 @@ Runs automatically when you execute `git push`. This hook:
    - Runs `pnpm run build`
    - Ensures the project compiles successfully
 
+5. **Checks npm package contents**:
+   - Runs `pnpm check:package`
+   - Verifies the package contains the build, setup guide, and agent skill without extra local files
+
 If any of these checks fail, the push will be blocked.
 
 ## Commit Message Hook

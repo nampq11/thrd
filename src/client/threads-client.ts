@@ -1,4 +1,4 @@
-import axios, { AxiosInstance, AxiosError } from 'axios';
+import axios, { AxiosInstance } from 'axios';
 import {
   ThreadsConfig,
   ThreadsUser,
@@ -68,7 +68,9 @@ export class ThreadsClient {
     // Add response interceptor for error handling
     this.client.interceptors.response.use(
       (response) => response,
-      (error: AxiosError) => {
+      (error: unknown) => {
+        // Session/validation errors from the request interceptor are not transport failures.
+        if (!axios.isAxiosError(error)) throw error;
         if (error.response) {
           throw new ThreadsAPIError(
             error.response.data ? JSON.stringify(error.response.data) : 'Unknown API error',
@@ -82,6 +84,13 @@ export class ThreadsClient {
         }
       }
     );
+  }
+
+  /** Reject a write if this client is bound to a different account than the caller approved. */
+  assertUserId(expectedUserId: string): void {
+    if (this.config.userId !== expectedUserId) {
+      throw new Error('The signed-in Threads account does not match the expected user ID.');
+    }
   }
 
   /**

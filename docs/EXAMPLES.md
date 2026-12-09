@@ -1,6 +1,6 @@
-# Threads MCP Server Examples
+# thrd Examples
 
-Practical examples for using the Threads MCP Server.
+Practical examples for using thrd.
 
 ## Table of Contents
 

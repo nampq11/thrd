@@ -1,10 +1,20 @@
 {
   "name": "@pegasusheavy/threads-mcp",
   "version": "1.1.1",
-  "description": "A powerful MCP server for Threads.com API integration",
+  "description": "thrd is a CLI, MCP server, and agent skill for Meta Threads",
   "type": "module",
   "main": "dist/index.js",
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map",
+    "docs/OAUTH_SETUP.md",
+    "skills/threads/SKILL.md",
+    "skills/threads/references/usage.md"
+  ],
   "bin": {
+    "thrd": "dist/index.js",
     "threads-mcp": "dist/index.js"
   },
   "scripts": {
@@ -17,7 +27,9 @@
     "lint:fix": "eslint src --ext .ts --fix",
     "format": "prettier --write \"src/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\"",
-    "prepare": "husky"
+    "prepare": "husky",
+    "check:package": "tsx scripts/check-package.ts",
+    "prepublishOnly": "pnpm build && pnpm check:package"
   },
   "keywords": [
     "mcp",

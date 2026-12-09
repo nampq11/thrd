@@ -1,11 +1,12 @@
 import { exec } from 'child_process';
+import { randomBytes } from 'node:crypto';
 import * as fs from 'fs/promises';
 import * as http from 'http';
 import * as https from 'https';
-import * as path from 'path';
 import { URL } from 'url';
 import { promisify } from 'util';
-import { ThreadsOAuth, TokenManager, type StoredToken } from './oauth.js';
+import { describeOAuthFailure, ThreadsOAuth, TokenManager, type StoredToken } from './oauth.js';
+import { TokenStore } from './token-store.js';
 
 export interface OAuthServerConfig {
   appId: string;
@@ -93,7 +94,8 @@ async function openUrlInSystemBrowser(url: string): Promise<void> {
       await execAsync(`xdg-open "${url}"`);
     }
   } catch {
-    // Browser opening failed, user will need to copy URL manually
+    // A missing desktop opener is recoverable: the authorization URL is already on stderr.
+    console.error('Could not open the browser automatically. Use the sign-in URL above.');
   }
 }
 
@@ -109,9 +111,11 @@ export class OAuthServer {
   private readonly tls: OAuthTlsConfig | null;
   /** The redirect URI that must be registered in the Meta app dashboard. */
   readonly redirectUri: string;
-  private tokenStorePath: string;
+  private readonly tokens: TokenStore;
+  private state: string | null = null;
   private readonly openBrowser: (url: string) => Promise<void>;
   private authTimeout: NodeJS.Timeout | null = null;
+  private loginCommit: Promise<void> | null = null;
   private serverClosed: Promise<void> = Promise.resolve();
   private resolveAuth: ((token: StoredToken) => void) | null = null;
   private rejectAuth: ((error: Error) => void) | null = null;
@@ -120,7 +124,7 @@ export class OAuthServer {
     this.port = config.port ?? DEFAULT_PORT;
     this.host = config.host ?? 'localhost';
     this.tls = config.tls ?? null;
-    this.tokenStorePath = config.tokenStorePath || path.join(process.cwd(), '.threads-token.json');
+    this.tokens = new TokenStore(config.appId, config.tokenStorePath);
     this.redirectUri =
       config.redirectUri ??
       deriveRedirectUri({ host: this.host, port: this.port, secure: this.tls !== null });
@@ -141,19 +145,19 @@ export class OAuthServer {
    * Start the OAuth flow
    * Opens browser and waits for user to authorize
    */
-  async authenticate(): Promise<StoredToken> {
+  async authenticate({ reuse = true } = {}): Promise<StoredToken> {
     // Check if we have a valid token already
-    const existingToken = await this.loadToken();
-    if (existingToken && this.isTokenValid(existingToken)) {
+    const existingToken = await this.tokens.load();
+    if (reuse && existingToken && this.isTokenValid(existingToken)) {
       console.error('✅ Found existing valid token - authentication complete!');
       console.error(`   Token expires: ${new Date(existingToken.expiresAt).toLocaleString()}`);
       return existingToken;
     }
 
     if (existingToken && !this.isTokenValid(existingToken)) {
-      console.error('⚠️  Existing token expired - refreshing authentication...');
+      console.error('⚠️  Existing token expired - starting OAuth authentication...');
     } else {
-      console.error('🔐 No valid token found - starting OAuth authentication...');
+      console.error('🔐 Starting OAuth authentication...');
     }
 
     console.error(
@@ -165,6 +169,10 @@ export class OAuthServer {
     const tlsOptions = await this.loadTlsOptions();
 
     return new Promise((resolve, reject) => {
+      if (this.server) {
+        reject(new Error('OAuth login already in progress.'));
+        return;
+      }
       this.resolveAuth = resolve;
       this.rejectAuth = reject;
 
@@ -182,6 +190,7 @@ export class OAuthServer {
           AUTH_TIMEOUT_MS
         );
         try {
+          this.state = randomBytes(32).toString('hex');
           const authUrl = this.oauth.getAuthorizationUrl(
             [
               'threads_basic',
@@ -190,7 +199,7 @@ export class OAuthServer {
               'threads_manage_replies',
               'threads_read_replies',
             ],
-            Math.random().toString(36).substring(7) // CSRF state
+            this.state
           );
 
           console.error('');
@@ -222,10 +231,14 @@ export class OAuthServer {
   }
 
   /**
-   * Stop the callback server and fail any authentication that is still waiting on it.
+   * Stop waiting for authentication. If credentials are already being committed, await the result.
    */
   async stop(): Promise<void> {
-    this.settle({ error: new Error('OAuth server stopped') });
+    if (this.loginCommit) {
+      await this.loginCommit.catch(() => undefined); // The callback settles success or failure.
+    } else {
+      this.settle({ error: new Error('OAuth server stopped') });
+    }
     await this.serverClosed;
   }
 
@@ -234,10 +247,8 @@ export class OAuthServer {
    * Every exit path (callback, denial, listen error, timeout, stop) goes through here.
    */
   private settle(result: { token: StoredToken } | { error: Error }): void {
-    if (this.authTimeout) {
-      clearTimeout(this.authTimeout);
-      this.authTimeout = null;
-    }
+    this.state = null;
+    this.clearAuthTimeout();
     const server = this.server;
     this.server = null;
     if (server) {
@@ -270,8 +281,10 @@ export class OAuthServer {
       ]);
       return { cert, key };
     } catch (error) {
+      // TLS configuration is required to start the callback; do not fall back to HTTP.
       throw new Error(
-        `Failed to load TLS files for the OAuth callback server: ${toError(error).message}`
+        `Failed to load TLS files for the OAuth callback server: ${toError(error).message}`,
+        { cause: error }
       );
     }
   }
@@ -279,11 +292,20 @@ export class OAuthServer {
   /**
    * Get a token manager with automatic refresh
    */
-  async getTokenManager(): Promise<TokenManager> {
-    const token = await this.authenticate();
-    const tokenManager = new TokenManager(this.oauth);
+  async getTokenManager({ interactive = true } = {}): Promise<TokenManager> {
+    const token = interactive ? await this.authenticate() : await this.requireSavedToken();
+    const tokenManager = new TokenManager(this.oauth, this.tokens);
     tokenManager.setToken(token);
     return tokenManager;
+  }
+
+  /** Read a locally unexpired session without opening a browser or calling Meta. */
+  async requireSavedToken(): Promise<StoredToken> {
+    const token = await this.tokens.load();
+    if (!token || !this.isTokenValid(token)) {
+      throw new Error('No valid OAuth session. Run `thrd auth login` in your terminal.');
+    }
+    return token;
   }
 
   /**
@@ -293,6 +315,13 @@ export class OAuthServer {
     const url = new URL(req.url || '', `${this.protocol}://${this.host}:${this.port}`);
 
     if (url.pathname === '/callback') {
+      const callbackServer = this.server;
+      if (!callbackServer || !this.state || url.searchParams.get('state') !== this.state) {
+        res.writeHead(400, { 'Content-Type': 'text/html' });
+        res.end(this.getErrorPage('Invalid or missing OAuth state'));
+        return;
+      }
+      this.state = null; // A matching callback may only consume this login once.
       const code = url.searchParams.get('code');
       const error = url.searchParams.get('error');
 
@@ -315,6 +344,9 @@ export class OAuthServer {
 
         // Complete OAuth flow
         const result = await this.oauth.completeOAuthFlow(code);
+        if (this.server !== callbackServer) return;
+        // Do not time out after the exchange while committing the new credentials.
+        this.clearAuthTimeout();
 
         const token: StoredToken = {
           accessToken: result.accessToken,
@@ -323,7 +355,12 @@ export class OAuthServer {
         };
 
         // Save token
-        await this.saveToken(token);
+        this.loginCommit = this.tokens.saveLogin(token);
+        try {
+          await this.loginCommit;
+        } finally {
+          this.loginCommit = null;
+        }
 
         console.error('');
         console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
@@ -332,7 +369,7 @@ export class OAuthServer {
         console.error('');
         console.error(`👤 User ID: ${result.userId}`);
         console.error(`⏰ Token expires in ${Math.floor(result.expiresIn / 86400)} days`);
-        console.error(`💾 Token saved to: ${this.tokenStorePath}`);
+        console.error(`💾 Token saved to: ${this.tokens.path}`);
         console.error('');
         console.error('🎉 You can close the browser window now!');
         console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
@@ -343,10 +380,12 @@ export class OAuthServer {
 
         this.settle({ token });
       } catch (error) {
-        console.error('❌ Authentication failed:', error);
+        if (this.server !== callbackServer) return;
+        // Translate exchange or disk failures for the browser and CLI without dumping Axios data.
+        const message = describeOAuthFailure('Could not complete OAuth login', error);
         res.writeHead(500, { 'Content-Type': 'text/html' });
-        res.end(this.getErrorPage((error as Error).message));
-        this.settle({ error: toError(error) });
+        res.end(this.getErrorPage(message));
+        this.settle({ error: new Error(message, { cause: error }) });
       }
     } else {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
@@ -354,22 +393,10 @@ export class OAuthServer {
     }
   }
 
-  /**
-   * Save token to file
-   */
-  private async saveToken(token: StoredToken): Promise<void> {
-    await fs.writeFile(this.tokenStorePath, JSON.stringify(token, null, 2), 'utf-8');
-  }
-
-  /**
-   * Load token from file
-   */
-  private async loadToken(): Promise<StoredToken | null> {
-    try {
-      const data = await fs.readFile(this.tokenStorePath, 'utf-8');
-      return JSON.parse(data);
-    } catch {
-      return null;
+  private clearAuthTimeout(): void {
+    if (this.authTimeout) {
+      clearTimeout(this.authTimeout);
+      this.authTimeout = null;
     }
   }
 

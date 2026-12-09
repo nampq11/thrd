@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- Renamed the project to thrd and added the `thrd` CLI command. Existing MCP configurations can continue using `threads-mcp`.
+
 ## [1.1.1] - 2025-12-15
 
 ### Improved

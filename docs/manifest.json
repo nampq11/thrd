@@ -1,6 +1,6 @@
 {
-  "name": "Threads MCP Server",
-  "short_name": "Threads MCP",
+  "name": "thrd",
+  "short_name": "thrd",
   "description": "Production-ready Model Context Protocol server for Threads.com API",
   "start_url": "/threads-mcp/",
   "display": "standalone",

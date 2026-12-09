@@ -1,15 +1,15 @@
-# Threads MCP Server - AI Documentation
+# thrd - AI Documentation
 
-> Comprehensive documentation for AI assistants and LLMs about the Threads MCP Server
+> Comprehensive documentation for AI assistants and LLMs about thrd
 
 ## Project Overview
 
-**Name**: Threads MCP Server
+**Name**: thrd
 **Package**: @pegasusheavy/threads-mcp
 **Version**: 1.0.0
 **License**: MIT
 **Organization**: Pegasus Heavy Industries LLC
-**Repository**: https://github.com/pegasusheavy/threads-mcp
+**Repository**: https://github.com/nampq11/threads-mcp
 **Website**: https://pegasusheavy.github.io/threads-mcp/
 
 ## Description
@@ -296,17 +296,17 @@ OAuth URL will be printed to console. Copy and open manually.
 
 ## Links
 
-- **GitHub**: https://github.com/pegasusheavy/threads-mcp
+- **GitHub**: https://github.com/nampq11/threads-mcp
 - **Website**: https://pegasusheavy.github.io/threads-mcp/
 - **npm**: https://www.npmjs.com/package/@pegasusheavy/threads-mcp
-- **OAuth Guide**: https://github.com/pegasusheavy/threads-mcp/blob/main/docs/OAUTH_SETUP.md
+- **OAuth Guide**: https://github.com/nampq11/threads-mcp/blob/main/docs/OAUTH_SETUP.md
 - **Threads API Docs**: https://developers.facebook.com/docs/threads
 - **MCP Protocol**: https://modelcontextprotocol.io/
 
 ## Support
 
-- Report issues: https://github.com/pegasusheavy/threads-mcp/issues
-- Read docs: https://github.com/pegasusheavy/threads-mcp#readme
+- Report issues: https://github.com/nampq11/threads-mcp/issues
+- Read docs: https://github.com/nampq11/threads-mcp#readme
 
 ## License
 
