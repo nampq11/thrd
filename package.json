@@ -4,6 +4,10 @@
   "description": "A powerful MCP server for Threads.com API integration",
   "type": "module",
   "main": "dist/index.js",
+  "files": [
+    "dist/",
+    "skills/threads/SKILL.md"
+  ],
   "bin": {
     "threads-mcp": "dist/index.js"
   },

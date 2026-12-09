@@ -7,6 +7,7 @@ import * as http from 'http';
 import * as https from 'https';
 import { OAuthServer, parseOAuthServerConfig } from '../oauth-server';
 import { ThreadsOAuth } from '../oauth';
+import { TokenStore } from '../token-store';
 
 interface Response {
   statusCode: number;
@@ -190,7 +191,12 @@ describe('OAuthServer', () => {
       `redirect_uri=${encodeURIComponent('https://threads-mcp.test:' + port + '/callback')}`
     );
 
-    const response = await request(port, '/callback?code=auth-code#_', true);
+    const state = new URL(authUrl).searchParams.get('state');
+    const invalid = await request(port, '/callback?code=wrong&state=invalid', true);
+    expect(invalid.statusCode).toBe(400);
+    expect(ThreadsOAuth.prototype.completeOAuthFlow).not.toHaveBeenCalled();
+
+    const response = await request(port, `/callback?code=auth-code&state=${state}`, true);
     expect(response.statusCode).toBe(200);
     expect(response.body).toContain('Authentication Successful');
 
@@ -222,15 +228,191 @@ describe('OAuthServer', () => {
     await waitForServer(port, true);
 
     const rejection = expect(auth).rejects.toThrow('OAuth error: access_denied');
-    const response = await request(
-      port,
-      '/callback?error=access_denied&error_reason=user_denied',
-      true
-    );
+    const state = new URL(openBrowser.mock.calls[0][0]).searchParams.get('state');
+    const response = await request(port, `/callback?error=access_denied&state=${state}`, true);
     expect(response.statusCode).toBe(400);
 
     await rejection;
     await expect(fs.access(tokenStorePath)).rejects.toThrow();
+  });
+
+  it('persists an automatic refresh for the next process without starting a callback', async () => {
+    const config = { appId: 'app-id', appSecret: 'app-secret', tokenStorePath, openBrowser };
+    await fs.writeFile(
+      tokenStorePath,
+      JSON.stringify({
+        appId: 'app-id',
+        accessToken: 'old-token',
+        userId: '123',
+        expiresAt: Date.now() + 60_000,
+      })
+    );
+    const refresh = vi.spyOn(ThreadsOAuth.prototype, 'refreshLongLivedToken').mockResolvedValue({
+      access_token: 'new-token',
+      expires_in: 5_184_000,
+      token_type: 'bearer',
+    });
+
+    const first = await new OAuthServer(config).getTokenManager({ interactive: false });
+    await expect(first.getToken()).resolves.toBe('new-token');
+    const next = await new OAuthServer(config).getTokenManager({ interactive: false });
+    await expect(next.getToken()).resolves.toBe('new-token');
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(openBrowser).not.toHaveBeenCalled();
+    if (process.platform !== 'win32') {
+      expect((await fs.stat(tokenStorePath)).mode & 0o777).toBe(0o600);
+    }
+  });
+
+  it('rejects a cached token owned by a different Meta app', async () => {
+    await fs.writeFile(
+      tokenStorePath,
+      JSON.stringify({
+        appId: 'other-app',
+        accessToken: 'token',
+        userId: '123',
+        expiresAt: Date.now() + 60_000,
+      })
+    );
+    const oauth = new OAuthServer({ appId: 'app-id', appSecret: 'secret', tokenStorePath });
+    await expect(oauth.getTokenManager({ interactive: false })).rejects.toThrow(
+      /different Meta app/
+    );
+    const store = new TokenStore('app-id', tokenStorePath);
+    await expect(
+      store.saveLogin({ accessToken: 'new-token', userId: '456', expiresAt: Date.now() + 60_000 })
+    ).rejects.toThrow(/different Meta app/);
+    await expect(new TokenStore('other-app', tokenStorePath).load()).resolves.toMatchObject({
+      userId: '123',
+    });
+  });
+
+  it('keeps a newer login when an earlier refresh completes late', async () => {
+    const port = await getFreePort();
+    const config = { appId: 'app-id', appSecret: 'secret', tokenStorePath, openBrowser, port };
+    await fs.writeFile(
+      tokenStorePath,
+      JSON.stringify({
+        appId: 'app-id',
+        accessToken: 'old-token',
+        userId: '123',
+        expiresAt: Date.now() + 60_000,
+      })
+    );
+    let finishRefresh: () => void = () => undefined;
+    const refresh = new Promise<void>((resolve) => {
+      finishRefresh = resolve;
+    });
+    vi.spyOn(ThreadsOAuth.prototype, 'refreshLongLivedToken').mockImplementation(async () => {
+      await refresh;
+      return { access_token: 'refreshed-old-token', expires_in: 5_184_000, token_type: 'bearer' };
+    });
+
+    const first = await new OAuthServer(config).getTokenManager({ interactive: false });
+    const token = first.getToken();
+    server = new OAuthServer(config);
+    try {
+      const login = server.authenticate({ reuse: false });
+      await waitForServer(port, false);
+      const state = new URL(openBrowser.mock.calls[0][0]).searchParams.get('state');
+      const response = await request(port, `/callback?code=auth-code&state=${state}`, false);
+      expect(response.statusCode).toBe(200);
+      await login;
+    } finally {
+      finishRefresh();
+      await token;
+    }
+
+    const next = await new OAuthServer(config).getTokenManager({ interactive: false });
+    await expect(next.getToken()).resolves.toBe('long-lived-token');
+  });
+
+  it('does not commit a login when the exchange finishes after the callback server stops', async () => {
+    const port = await getFreePort();
+    server = new OAuthServer({
+      appId: 'app-id',
+      appSecret: 'secret',
+      tokenStorePath,
+      openBrowser,
+      port,
+    });
+    let finishExchange: () => void = () => undefined;
+    let exchangeStarted: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => {
+      exchangeStarted = resolve;
+    });
+    const exchange = new Promise<void>((resolve) => {
+      finishExchange = resolve;
+    });
+    const saveLogin = vi.spyOn(TokenStore.prototype, 'saveLogin');
+    vi.mocked(ThreadsOAuth.prototype.completeOAuthFlow).mockImplementation(async () => {
+      exchangeStarted();
+      await exchange;
+      return { accessToken: 'late-token', userId: '123', expiresIn: 5_184_000 };
+    });
+
+    const auth = expect(server.authenticate()).rejects.toThrow('OAuth server stopped');
+    await waitForServer(port, false);
+    const state = new URL(openBrowser.mock.calls[0][0]).searchParams.get('state');
+    const callback = expect(
+      request(port, `/callback?code=auth-code&state=${state}`, false)
+    ).rejects.toThrow();
+    await started;
+    try {
+      await server.stop();
+      await auth;
+      await callback;
+    } finally {
+      finishExchange();
+    }
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(saveLogin).not.toHaveBeenCalled();
+    await expect(fs.access(tokenStorePath)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('lets an in-progress token commit settle the login before stopping', async () => {
+    const port = await getFreePort();
+    server = new OAuthServer({
+      appId: 'app-id',
+      appSecret: 'secret',
+      tokenStorePath,
+      openBrowser,
+      port,
+    });
+    let finishCommit: () => void = () => undefined;
+    let commitStarted: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => {
+      commitStarted = resolve;
+    });
+    const commit = new Promise<void>((resolve) => {
+      finishCommit = resolve;
+    });
+    const saveLogin = TokenStore.prototype.saveLogin;
+    vi.spyOn(TokenStore.prototype, 'saveLogin').mockImplementationOnce(async function (
+      this: TokenStore,
+      token
+    ) {
+      commitStarted();
+      await commit;
+      return saveLogin.call(this, token);
+    });
+
+    const auth = expect(server.authenticate()).resolves.toMatchObject({
+      accessToken: 'long-lived-token',
+    });
+    await waitForServer(port, false);
+    const state = new URL(openBrowser.mock.calls[0][0]).searchParams.get('state');
+    const callback = expect(
+      request(port, `/callback?code=auth-code&state=${state}`, false)
+    ).resolves.toMatchObject({ statusCode: 200 });
+    await started;
+    const stop = server.stop();
+    finishCommit();
+    await Promise.all([auth, callback, stop]);
+    await expect(new TokenStore('app-id', tokenStorePath).load()).resolves.toMatchObject({
+      accessToken: 'long-lived-token',
+    });
   });
 
   it('falls back to plain HTTP and localhost when no TLS is configured', async () => {

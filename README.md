@@ -13,6 +13,7 @@ A powerful Model Context Protocol (MCP) server for integrating with the Threads.
 
 - 🚀 **Complete Threads API Integration** - Full support for Threads.com API v1.0
 - 🔧 **MCP Protocol** - Standard Model Context Protocol implementation
+- 💻 **CLI and Agent Skill** - Sign in with OAuth and use all Threads tools without starting MCP
 - 📊 **Analytics & Insights** - Access engagement metrics and analytics
 - 💬 **Conversation Management** - Create threads, replies, and manage conversations
 - 🎯 **Type-Safe** - Full TypeScript support with Zod schema validation
@@ -77,7 +78,7 @@ That's it! No manual OAuth flow needed. 🎉
 ### From npm (when published)
 
 ```bash
-pnpm install -g threads-mcp
+pnpm install -g @pegasusheavy/threads-mcp
 ```
 
 ### From Source
@@ -152,6 +153,35 @@ If you prefer to use pre-generated tokens:
 See [OAuth Setup Guide](docs/OAUTH_SETUP.md) for manual OAuth flow instructions.
 
 ## Usage
+
+### CLI and Agent Skill
+
+After [setting up Meta OAuth and the HTTPS callback](docs/OAUTH_SETUP.md#step-3-configure-https-for-the-redirect-uri), set the same `THREADS_APP_ID` and `THREADS_APP_SECRET` in your terminal and MCP host. Use a build that includes the CLI:
+
+```bash
+threads-mcp auth login
+threads-mcp auth status --json
+threads-mcp profile --json
+threads-mcp posts list --limit 10 --json
+threads-mcp posts get 123456789 --json
+```
+
+From a source checkout, use `pnpm dev auth login` instead. CLI and MCP expose the same Threads operations and accept the same input fields. OAuth login and status are local CLI commands, not MCP tools.
+
+| Operation    | CLI example                                                                    |
+| ------------ | ------------------------------------------------------------------------------ |
+| Profile      | `threads-mcp profile --json`                                                   |
+| List posts   | `threads-mcp posts list --limit 10 --json`                                     |
+| Read post    | `threads-mcp posts get 123456789`                                              |
+| Publish post | `threads-mcp posts create --text "Hello Threads"`                              |
+| Insights     | `threads-mcp insights --metrics views,likes` (add a post ID for post insights) |
+| Replies      | `threads-mcp posts replies 123456789 --reverse`                                |
+| Conversation | `threads-mcp posts conversation 123456789`                                     |
+| Reply        | `threads-mcp posts reply 123456789 --text "Thanks!"`                           |
+
+Publishing and replying write to Threads immediately. Append `--help` to a command for all flags, or run `threads-mcp skill` for the agent guide bundled with this CLI.
+
+Install [`skills/threads/`](skills/threads/) in your agent's skill directory, or run `npx skills add nampq11/threads-mcp --skill threads` from the project that should load it once the skill is available on the fork. The skill uses configured MCP tools or falls back to the CLI.
 
 ### Running the Server
 

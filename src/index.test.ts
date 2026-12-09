@@ -1,72 +1,112 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { execFile as execFileCallback } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-describe('Index entry point', () => {
-  let originalEnv: NodeJS.ProcessEnv;
+const execFile = promisify(execFileCallback);
+const entry = fileURLToPath(new URL('./index.ts', import.meta.url));
+const tsx = createRequire(import.meta.url).resolve('tsx');
+const launchArgs = ['--import', tsx, entry];
 
-  beforeEach(() => {
-    originalEnv = { ...process.env };
-    vi.clearAllMocks();
+let home: string;
+let workspace: string;
+let env: Record<string, string>;
+
+beforeEach(async () => {
+  home = await mkdtemp(join(tmpdir(), 'threads-mcp-cli-'));
+  workspace = join(home, 'workspace');
+  await mkdir(workspace);
+  env = { HOME: home, USERPROFILE: home };
+});
+
+afterEach(async () => {
+  await rm(home, { recursive: true, force: true });
+});
+
+function run(...args: string[]) {
+  return execFile(process.execPath, [...launchArgs, ...args], {
+    env,
+    cwd: workspace,
+    timeout: 4000,
   });
+}
 
-  afterEach(() => {
-    process.env = originalEnv;
-  });
-
-  it('should have required environment variables defined', () => {
-    // This test ensures the environment variable names are correct
-    const requiredVars = ['THREADS_ACCESS_TOKEN', 'THREADS_USER_ID'];
-
-    requiredVars.forEach((varName) => {
-      expect(varName).toBeDefined();
-      expect(typeof varName).toBe('string');
+describe('threads-mcp executable', () => {
+  it('shows help and the agent guide without credentials', async () => {
+    await expect(run('--help')).resolves.toMatchObject({
+      stdout: expect.stringContaining('auth login'),
+      stderr: '',
+    });
+    await expect(run('skill')).resolves.toMatchObject({
+      stdout: expect.stringContaining('posts list'),
+      stderr: '',
     });
   });
 
-  it('should validate environment variable format', () => {
-    // Test that we check for the right variable names
-    const validTokenName = 'THREADS_ACCESS_TOKEN';
-    const validUserIdName = 'THREADS_USER_ID';
-
-    expect(validTokenName).toBe('THREADS_ACCESS_TOKEN');
-    expect(validUserIdName).toBe('THREADS_USER_ID');
+  it('rejects login without app credentials and tells CLI reads how to authenticate', async () => {
+    await expect(run('auth', 'login')).rejects.toMatchObject({
+      code: 1,
+      stdout: '',
+      stderr: expect.stringMatching(/THREADS_APP_ID.*THREADS_APP_SECRET/),
+    });
+    Object.assign(env, { THREADS_APP_ID: 'app', THREADS_APP_SECRET: 'secret' });
+    await expect(run('profile', '--json')).rejects.toMatchObject({
+      code: 1,
+      stdout: '',
+      stderr: expect.stringContaining('threads-mcp auth login'),
+    });
   });
 
-  it('should handle missing environment variables scenario', () => {
-    // Simulate missing env vars
-    delete process.env.THREADS_ACCESS_TOKEN;
-    delete process.env.THREADS_USER_ID;
-
-    expect(process.env.THREADS_ACCESS_TOKEN).toBeUndefined();
-    expect(process.env.THREADS_USER_ID).toBeUndefined();
+  it('validates options before authentication or network requests', async () => {
+    await expect(run('posts', 'list', '--limit', '101', '--json')).rejects.toMatchObject({
+      code: 2,
+      stdout: '',
+      stderr: expect.stringMatching(/limit:.*100/),
+    });
   });
 
-  it('should handle present environment variables scenario', () => {
-    // Simulate present env vars
-    process.env.THREADS_ACCESS_TOKEN = 'test-token';
-    process.env.THREADS_USER_ID = 'test-user-id';
+  it('shares a cached OAuth session with MCP started from another directory', async () => {
+    Object.assign(env, { THREADS_APP_ID: 'app', THREADS_APP_SECRET: 'secret' });
+    const credentialsDir = join(home, '.threads-mcp', 'app-app');
+    const expiresAt = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
+    await mkdir(credentialsDir, { recursive: true });
+    await writeFile(
+      join(credentialsDir, '.threads-token.json'),
+      JSON.stringify({
+        appId: 'app',
+        accessToken: 'test-token',
+        userId: '123',
+        expiresAt: expiresAt.getTime(),
+      })
+    );
+    const { stdout, stderr } = await run('auth', 'status', '--json');
+    expect(stderr).toBe('');
+    expect(JSON.parse(stdout)).toEqual({
+      method: 'oauth',
+      userId: '123',
+      expiresAt: expiresAt.toISOString(),
+    });
 
-    expect(process.env.THREADS_ACCESS_TOKEN).toBe('test-token');
-    expect(process.env.THREADS_USER_ID).toBe('test-user-id');
-  });
-
-  it('should validate token format expectations', () => {
-    // Test that tokens are treated as strings
-    const testToken = 'test-token-12345';
-    const testUserId = 'user-67890';
-
-    expect(typeof testToken).toBe('string');
-    expect(typeof testUserId).toBe('string');
-    expect(testToken.length).toBeGreaterThan(0);
-    expect(testUserId.length).toBeGreaterThan(0);
-  });
-
-  it('should verify error messages are informative', () => {
-    const errorMessage = 'Error: THREADS_ACCESS_TOKEN and THREADS_USER_ID environment variables are required';
-    const helpMessage = 'Get your access token from: https://developers.facebook.com/docs/threads';
-
-    expect(errorMessage).toContain('THREADS_ACCESS_TOKEN');
-    expect(errorMessage).toContain('THREADS_USER_ID');
-    expect(helpMessage).toContain('https://developers.facebook.com/docs/threads');
+    const mcp = new Client({ name: 'integration-test', version: '1.0.0' });
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: launchArgs,
+      env,
+      cwd: home,
+      stderr: 'pipe',
+    });
+    try {
+      await mcp.connect(transport, { timeout: 3000 });
+      const { tools } = await mcp.listTools();
+      expect(tools.map((tool) => tool.name)).toContain('threads_get_profile');
+    } finally {
+      await transport.close();
+    }
   });
 });
-

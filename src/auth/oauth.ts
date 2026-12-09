@@ -170,12 +170,25 @@ export interface StoredToken {
   userId: string;
 }
 
+export function describeOAuthFailure(action: string, error: unknown): string {
+  if (axios.isAxiosError(error)) {
+    const status = error.response?.status;
+    return status
+      ? `${action} (Threads API HTTP ${status})`
+      : `${action} (no response from Threads API)`;
+  }
+  return error instanceof Error ? `${action}: ${error.message}` : action;
+}
+
 export class TokenManager {
   private oauth: ThreadsOAuth;
   private token: StoredToken | null = null;
   private refreshBuffer = 7 * 24 * 60 * 60 * 1000; // 7 days before expiry
 
-  constructor(oauth: ThreadsOAuth) {
+  constructor(
+    oauth: ThreadsOAuth,
+    private readonly persist?: (previous: StoredToken, updated: StoredToken) => Promise<void>
+  ) {
     this.oauth = oauth;
   }
 
@@ -229,17 +242,25 @@ export class TokenManager {
    * Refresh the current token
    */
   private async refreshToken(): Promise<void> {
-    if (!this.token) {
+    const previous = this.token;
+    if (!previous) {
       throw new Error('No token to refresh');
     }
 
-    const refreshed = await this.oauth.refreshLongLivedToken(this.token.accessToken);
+    let refreshed: RefreshTokenResponse;
+    try {
+      refreshed = await this.oauth.refreshLongLivedToken(previous.accessToken);
+    } catch (error) {
+      throw new Error(describeOAuthFailure('Could not refresh OAuth token', error));
+    }
 
-    this.token = {
+    const token: StoredToken = {
       accessToken: refreshed.access_token,
       expiresAt: Date.now() + refreshed.expires_in * 1000,
-      userId: this.token.userId,
+      userId: previous.userId,
     };
+    await this.persist?.(previous, token);
+    this.token = token;
   }
 
   /**

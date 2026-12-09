@@ -317,7 +317,9 @@ A production-ready Model Context Protocol server for Threads.com API with automa
                             </svg>
                             <span class="thread-time">30m</span>
                         </div>
-                        <div class="thread-content">💻 Super Simple Claude Desktop Setup:
+                        <div class="thread-content">💻 Sign in from the CLI or use Claude Desktop:
+
+With a build that includes the CLI, configure your Meta app and HTTPS callback as described in the <a href="OAUTH_SETUP.md" class="thread-link">OAuth Setup Guide</a>. Run <code>threads-mcp auth login</code> in your terminal, then try <code>threads-mcp profile --json</code>. MCP reuses the same OAuth session, and both interfaces support reading posts, publishing, replies, conversations and insights.
 
 <strong>⚠️ Important: Threads Uses OAuth 2.0</strong>
 Don't worry - the server handles everything automatically! Just follow these 3 steps:
@@ -327,7 +329,7 @@ Don't worry - the server handles everything automatically! Just follow these 3 s
 • Click "My Apps" → "Create App"
 • Select "Other" use case, then "Consumer" type
 • Add the Threads API product to your app
-• In Threads settings, add OAuth redirect URI: <code>http://localhost:48810/callback</code>
+• In Threads settings, register the HTTPS redirect URI from the OAuth Setup Guide
 • Save your <strong>App ID</strong> and <strong>App Secret</strong>
 
 <strong>Step 2: Configure Claude Desktop</strong>
@@ -354,7 +356,7 @@ Add this configuration with your App ID and Secret from Step 1:</div>
                         </div>
                         <div class="thread-content"><strong>Step 3: Start Claude Desktop</strong>
 When you restart Claude Desktop:
-• A browser window will automatically open
+• A browser window opens if no valid session is saved
 • Log in with your Threads account
 • Click "Allow" to authorize the app
 • You'll see a success page - close it

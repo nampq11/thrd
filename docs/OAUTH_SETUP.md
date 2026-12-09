@@ -5,7 +5,7 @@ This guide walks you through setting up OAuth 2.0 authentication for the Threads
 ## Table of Contents
 
 - [Quick Start (Recommended)](#quick-start-recommended)
-- [Manual OAuth Flow](#manual-oauth-flow)
+- [Sign in from the CLI](#sign-in-from-the-cli)
 - [Token Management](#token-management)
 - [Troubleshooting](#troubleshooting)
 
@@ -117,29 +117,21 @@ Add this configuration:
 - Refresh tokens automatically before expiry
 - Reuse existing tokens on future starts
 
-## Manual OAuth Flow
+## Sign in from the CLI
 
-If you prefer to run the OAuth flow manually or need tokens for other purposes:
-
-### Using the OAuth Utility
+Complete steps 1–4 above. In your own terminal, set `THREADS_APP_ID`, `THREADS_APP_SECRET` and the HTTPS callback settings. With a build that supports the CLI:
 
 ```bash
-# Set your credentials
-export THREADS_APP_ID="your-app-id"
-export THREADS_APP_SECRET="your-app-secret"
-
-# Start OAuth flow
-npx @pegasusheavy/threads-mcp oauth start
-
-# After authorizing in browser, complete with the code:
-npx @pegasusheavy/threads-mcp oauth complete YOUR_CODE
+threads-mcp auth login
+threads-mcp auth status --json
+threads-mcp profile --json
 ```
 
-This will save your tokens to `.threads-token.json`.
+With a source checkout, use `pnpm dev auth login`. The command opens the browser and processes the callback automatically; do not copy authorization codes to an agent. CLI commands never open a browser except for `auth login`. If your session has expired or been revoked, sign in again.
 
 ### Using Tokens Manually
 
-If you have a token from the manual flow, you can use it directly:
+If you already have a token, use `THREADS_ACCESS_TOKEN` and `THREADS_USER_ID` instead of the app credentials. Set them in your terminal for CLI use, or in your MCP host:
 
 ```json
 {
@@ -166,34 +158,13 @@ If you have a token from the manual flow, you can use it directly:
 
 ### Token Storage
 
-Tokens are stored in `.threads-token.json` in your home directory (or the directory where the server runs).
+Both modes use `~/.threads-mcp/app-<app-id>/.threads-token.json` by default. Set `THREADS_TOKEN_PATH` to the same absolute file path in both environments to override it. Older project-local tokens aren't reused; run `auth login` once to populate the new store. Keep token files out of version control.
 
-**Structure**:
-
-```json
-{
-  "accessToken": "IGABCdef123...",
-  "expiresAt": 1234567890000,
-  "userId": "123456789"
-}
-```
-
-⚠️ **Security**: Add `.threads-token.json` to your `.gitignore`!
+Use a separate path for each account or Meta app. Stop the MCP server before signing in to a different account on the same path, then restart it so it picks up the new account.
 
 ### Automatic Token Refresh
 
-The server automatically refreshes your token when it's within 7 days of expiring. You don't need to do anything!
-
-### Manual Token Refresh
-
-If you need to manually refresh a token:
-
-```bash
-export THREADS_APP_ID="your-app-id"
-export THREADS_APP_SECRET="your-app-secret"
-
-npx @pegasusheavy/threads-mcp oauth refresh
-```
+When an API request needs a token within 7 days of expiring, either mode automatically refreshes it and saves the result for future processes. `auth status` only reads the local session; it does not validate or refresh it against Meta.
 
 ## Required Scopes
 
@@ -231,10 +202,11 @@ The server requests these OAuth scopes by default:
 
 ### "Token expired"
 
-**Solution**: The server should automatically refresh expired tokens. If you see this error:
+**Solution**: Run `threads-mcp auth login` again. Restart any running MCP server so it uses the new credentials.
 
-1. Delete `.threads-token.json`
-2. Restart Claude Desktop to trigger a new OAuth flow
+### "OAuth token store is locked"
+
+Retry after the other login or refresh finishes. If a process was interrupted during a write, only remove the reported `.lock` file after stopping all CLI and MCP processes using that token file.
 
 ### Token not refreshing automatically
 
@@ -257,7 +229,7 @@ The server requests these OAuth scopes by default:
 
 1. **Never commit secrets**: Add `.threads-token.json` and any `.env` files to `.gitignore`
 2. **Use environment variables**: Store `THREADS_APP_SECRET` in environment variables, not in code
-3. **Rotate tokens regularly**: Delete `.threads-token.json` periodically to force re-auth
+3. **Reauthorize if needed**: Run `threads-mcp auth login` from your own terminal
 4. **Monitor app usage**: Check Meta's developer dashboard for unusual activity
 5. **Use HTTPS in production**: For production deployments, use HTTPS redirect URIs
 6. **Scope principle of least privilege**: Only request the scopes you actually need

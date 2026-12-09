@@ -1,0 +1,193 @@
+import { z } from 'zod';
+import type { ThreadsClient } from './client/threads-client.js';
+
+type InputProperty = {
+  type: 'string' | 'number' | 'boolean' | 'array';
+  description: string;
+  items?: { type: 'string' };
+  minimum?: number;
+  maximum?: number;
+  enum?: readonly string[];
+};
+
+type Operation = {
+  command: readonly string[];
+  positional?: string;
+  tool: {
+    name: string;
+    description: string;
+    inputSchema: { type: 'object'; properties: Record<string, InputProperty>; required?: string[] };
+  };
+  prepare(input: unknown): (client: ThreadsClient) => Promise<unknown>;
+};
+
+function operation<Shape extends z.ZodRawShape>(
+  cli: Pick<Operation, 'command' | 'positional'>,
+  name: string,
+  description: string,
+  schema: z.ZodObject<Shape>,
+  properties: { [Key in keyof Shape]: InputProperty },
+  required: (keyof Shape & string)[],
+  execute: (client: ThreadsClient, input: z.output<z.ZodObject<Shape>>) => Promise<unknown>
+): Operation {
+  return {
+    ...cli,
+    tool: {
+      name,
+      description,
+      inputSchema: { type: 'object', properties, ...(required.length > 0 && { required }) },
+    },
+    prepare(input) {
+      const params = schema.parse(input);
+      return (client) => execute(client, params);
+    },
+  };
+}
+
+const string = (description: string): InputProperty => ({ type: 'string', description });
+const strings = (description: string): InputProperty => ({
+  type: 'array',
+  items: { type: 'string' },
+  description,
+});
+const number = (description: string): InputProperty => ({ type: 'number', description });
+const boolean = (description: string): InputProperty => ({ type: 'boolean', description });
+
+const threadId = z.string().min(1);
+const fields = z.array(z.string()).optional();
+const replyControls: ['everyone', 'accounts_you_follow', 'mentioned_only'] = [
+  'everyone',
+  'accounts_you_follow',
+  'mentioned_only',
+];
+const replyControl = z.enum(replyControls).optional();
+const getRepliesSchema = z.object({ threadId, fields, reverse: z.boolean().optional() });
+
+export const operations: readonly Operation[] = [
+  operation(
+    { command: ['profile'] },
+    'threads_get_profile',
+    "Get the authenticated user's Threads profile including username, name, bio, and profile picture",
+    z.object({ fields }),
+    {
+      fields: strings(
+        'Optional fields to retrieve. Defaults to id, username, name, threads_profile_picture_url, threads_biography'
+      ),
+    },
+    [],
+    (client, params) => client.getProfile(params.fields)
+  ),
+  operation(
+    { command: ['posts', 'list'] },
+    'threads_get_threads',
+    "Get the authenticated user's threads (posts) with pagination support",
+    z.object({ limit: z.number().min(1).max(100).optional(), fields }),
+    {
+      limit: {
+        ...number('Number of threads to retrieve (1-100, default: 25)'),
+        minimum: 1,
+        maximum: 100,
+      },
+      fields: strings('Optional fields to retrieve for each thread'),
+    },
+    [],
+    (client, params) => client.getThreads(params)
+  ),
+  operation(
+    { command: ['posts', 'get'], positional: 'threadId' },
+    'threads_get_thread',
+    'Get a specific thread by its ID',
+    z.object({ threadId, fields }),
+    {
+      threadId: string('The ID of the thread to retrieve'),
+      fields: strings('Optional fields to retrieve'),
+    },
+    ['threadId'],
+    (client, params) => client.getThread(params.threadId, params.fields)
+  ),
+  operation(
+    { command: ['posts', 'create'] },
+    'threads_create_thread',
+    'Create a new thread (post) with text, image, or video. Can also be used to reply to another thread.',
+    z.object({
+      text: z.string().optional(),
+      imageUrl: z.string().url().optional(),
+      videoUrl: z.string().url().optional(),
+      replyToId: z
+        .string()
+        .refine((id) => id.trim().length > 0, 'Reply target cannot be blank')
+        .optional(),
+      replyControl,
+    }),
+    {
+      text: string('The text content of the thread'),
+      imageUrl: string('URL of an image to include (must be publicly accessible)'),
+      videoUrl: string('URL of a video to include (must be publicly accessible)'),
+      replyToId: string('The ID of the thread to reply to'),
+      replyControl: { ...string('Who can reply to this thread'), enum: replyControls },
+    },
+    [],
+    (client, params) => client.createThread(params)
+  ),
+  operation(
+    { command: ['insights'], positional: 'threadId' },
+    'threads_get_insights',
+    'Get insights (analytics) for a specific thread or for the user account',
+    z.object({
+      threadId: z.string().optional(),
+      metrics: z.array(z.string()).min(1),
+      since: z.number().optional(),
+      until: z.number().optional(),
+    }),
+    {
+      threadId: string('The ID of the thread (omit for user-level insights)'),
+      metrics: strings('Metrics to retrieve (e.g., views, likes, replies, reposts, quotes)'),
+      since: number('Unix timestamp for start of time range'),
+      until: number('Unix timestamp for end of time range'),
+    },
+    ['metrics'],
+    (client, { threadId, metrics, since, until }) => {
+      const params = { metric: metrics, since, until };
+      return threadId ? client.getThreadInsights(threadId, params) : client.getUserInsights(params);
+    }
+  ),
+  operation(
+    { command: ['posts', 'replies'], positional: 'threadId' },
+    'threads_get_replies',
+    'Get replies to a specific thread',
+    getRepliesSchema,
+    {
+      threadId: string('The ID of the thread'),
+      fields: strings('Optional fields to retrieve for each reply'),
+      reverse: boolean('Whether to reverse the order of replies'),
+    },
+    ['threadId'],
+    (client, { threadId, fields, reverse }) => client.getReplies(threadId, { fields, reverse })
+  ),
+  operation(
+    { command: ['posts', 'conversation'], positional: 'threadId' },
+    'threads_get_conversation',
+    'Get the full conversation thread including the original post and all replies',
+    getRepliesSchema,
+    {
+      threadId: string('The ID of the thread'),
+      fields: strings('Optional fields to retrieve'),
+      reverse: boolean('Whether to reverse the order of replies'),
+    },
+    ['threadId'],
+    (client, { threadId, fields, reverse }) => client.getConversation(threadId, { fields, reverse })
+  ),
+  operation(
+    { command: ['posts', 'reply'], positional: 'threadId' },
+    'threads_reply_to_thread',
+    'Reply to an existing thread',
+    z.object({ threadId, text: z.string().min(1), replyControl }),
+    {
+      threadId: string('The ID of the thread to reply to'),
+      text: string('The text content of the reply'),
+      replyControl: { ...string('Who can reply to this reply'), enum: replyControls },
+    },
+    ['threadId', 'text'],
+    (client, params) => client.replyToThread(params.threadId, params.text, params.replyControl)
+  ),
+];
