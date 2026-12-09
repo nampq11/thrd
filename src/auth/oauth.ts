@@ -6,7 +6,8 @@ import type { TokenStore } from './token-store.js';
 // OAuth Response Schemas
 export const OAuthTokenResponseSchema = z.object({
   access_token: z.string(),
-  token_type: z.string(),
+  // Threads may return only access_token and user_id for this exchange.
+  token_type: z.string().default('bearer'),
   expires_in: z.number().optional(),
 });
 
@@ -240,8 +241,9 @@ export class TokenManager {
   private async resolveToken(cached: StoredToken): Promise<StoredToken> {
     // A separate CLI login may replace a token before expiry. The client remains bound to its original account.
     const previous = this.store ? await this.store.loadForUser(cached.userId) : cached;
-    if (previous.expiresAt - Date.now() >= this.refreshBuffer) return previous;
-    if (previous.expiresAt <= Date.now()) {
+    const now = Date.now();
+    if (previous.expiresAt - now >= this.refreshBuffer) return previous;
+    if (previous.expiresAt <= now) {
       throw new Error('The OAuth session expired. Run `thrd auth login`.');
     }
 

@@ -56,3 +56,28 @@ Dùng URL theo dõi trong bản nháp trước khi duyệt. **Dùng URL theo dõ
 cả trường liên kết và các bản sao của cùng URL trong nội dung bài. Bảng báo cáo phân biệt phiên
 đến, lượt mở app và lần gửi tin đầu thành công.
 [Hợp đồng Betterwithan](BETTERWITHAN_ATTRIBUTION.md) · [Kịch bản nghiệm thu và pilot](MARKETING_PILOT.md)
+
+## Hôm nay, hộp thư và thử nghiệm
+
+Mở **Hôm nay** trong workspace để xem bản nháp cần duyệt, lịch đăng cần chú ý,
+ưu đãi hết hạn trong bảy ngày tới và phản hồi chưa xử lý. Các mục mở đúng bản
+nháp, hồ sơ hoặc phản hồi. Tải lại bảng để thấy thay đổi từ web, CLI hoặc MCP.
+Trang `/demo/today` có dữ liệu mẫu và mở được trước khi đăng nhập.
+
+Trong **Hộp thư** của tài khoản Threads, đồng bộ phản hồi và lượt nhắc tên, phân
+loại, giao người xử lý hoặc lưu câu hỏi làm ý tưởng. Hộp thư lấy phản hồi cấp
+đầu tiên. Khi còn dữ liệu, chọn **Đồng bộ Threads** để tiếp tục từ vị trí đã lưu. Bật
+`THRD_MARKETING_REPLY_SCOPES=true` để xin quyền đọc và quản lý phản hồi và
+`THRD_MARKETING_MENTION_SCOPE=true` để xin quyền đọc lượt nhắc tên. Kết nối lại
+sau khi đổi quyền OAuth. Chủ workspace xem xét nội dung được bộ lọc hoặc người
+xử lý đánh dấu là nhạy cảm trong trình duyệt trước khi phản hồi.
+
+Trong **Thử nghiệm**, tạo hai biến thể cách viết, dùng chung CTA và trang đích,
+rồi gắn các bài so sánh. Báo cáo tuần ghi số tuyệt đối, mẫu số, cửa sổ đo sau
+đăng (mặc định 168 giờ) và dữ liệu còn thiếu. Lượt đến và lần gửi đầu được ghi
+theo thời điểm máy chủ tiếp nhận sự kiện đầu tiên của từng loại. Kỳ thiếu kết nối
+đo lường được đánh dấu thiếu dữ liệu. Chỉ số Threads là số tích lũy tại thời điểm đọc. Bật
+`THRD_MARKETING_INSIGHTS_SCOPE=true` và kết nối lại để xin quyền đọc chỉ số.
+Chủ workspace có thể lưu ghi chú cách viết vào hồ sơ sản phẩm. Trợ lý cần quyền
+**Đọc báo cáo** để dùng `experiment.report` qua CLI hoặc
+`marketing_experiment_report` qua MCP.

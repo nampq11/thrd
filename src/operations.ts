@@ -1,35 +1,38 @@
 import { z } from 'zod';
 import type { ThreadsClient } from './client/threads-client.js';
 
-type InputProperty = {
-  type: 'string' | 'number' | 'boolean' | 'array';
-  description: string;
-  items?: { type: 'string' };
-  minimum?: number;
-  maximum?: number;
-  enum?: readonly string[];
-};
+export type InputProperty =
+  | { type: 'string'; description: string; enum?: readonly string[] }
+  | { type: 'number'; description: string; minimum?: number; maximum?: number }
+  | { type: 'boolean'; description: string }
+  | { type: 'array'; items: { type: 'string' }; description: string };
 
-type Operation = {
-  command: readonly string[];
+export type PreparedOperation =
+  | { ok: true; execute: (client: ThreadsClient) => Promise<unknown> }
+  | { ok: false; error: z.ZodError };
+
+export type Operation = {
+  command: readonly [string, ...string[]];
   positional?: string;
   tool: {
     name: string;
     description: string;
     inputSchema: { type: 'object'; properties: Record<string, InputProperty>; required?: string[] };
   };
-  prepare(input: unknown): (client: ThreadsClient) => Promise<unknown>;
+  prepare(input: unknown): PreparedOperation;
 };
 
 function operation<Shape extends z.ZodRawShape>(
-  cli: Pick<Operation, 'command' | 'positional'>,
+  cli: { command: readonly [string, ...string[]]; positional?: keyof Shape & string },
   name: string,
   description: string,
   schema: z.ZodObject<Shape>,
   properties: { [Key in keyof Shape]: InputProperty },
-  required: (keyof Shape & string)[],
   execute: (client: ThreadsClient, input: z.output<z.ZodObject<Shape>>) => Promise<unknown>
 ): Operation {
+  const required = Object.entries(schema.shape)
+    .filter(([, field]) => !field.isOptional())
+    .map(([key]) => key);
   return {
     ...cli,
     tool: {
@@ -38,28 +41,25 @@ function operation<Shape extends z.ZodRawShape>(
       inputSchema: { type: 'object', properties, ...(required.length > 0 && { required }) },
     },
     prepare(input) {
-      const params = schema.parse(input);
-      return (client) => execute(client, params);
+      const result = schema.safeParse(input);
+      if (!result.success) return { ok: false, error: result.error };
+      return { ok: true, execute: (client) => execute(client, result.data) };
     },
   };
 }
 
-const string = (description: string): InputProperty => ({ type: 'string', description });
-const strings = (description: string): InputProperty => ({
-  type: 'array',
-  items: { type: 'string' },
+const string = (description: string) => ({ type: 'string' as const, description });
+const strings = (description: string) => ({
+  type: 'array' as const,
+  items: { type: 'string' as const },
   description,
 });
-const number = (description: string): InputProperty => ({ type: 'number', description });
-const boolean = (description: string): InputProperty => ({ type: 'boolean', description });
+const number = (description: string) => ({ type: 'number' as const, description });
+const boolean = (description: string) => ({ type: 'boolean' as const, description });
 
 const threadId = z.string().min(1);
 const fields = z.array(z.string()).optional();
-const replyControls: ['everyone', 'accounts_you_follow', 'mentioned_only'] = [
-  'everyone',
-  'accounts_you_follow',
-  'mentioned_only',
-];
+const replyControls = ['everyone', 'accounts_you_follow', 'mentioned_only'] as const;
 const replyControl = z.enum(replyControls).optional();
 const expectedUserId = z.string().min(1).optional();
 const expectedUserIdProperty = string('Only publish if signed in as this Threads user ID');
@@ -76,7 +76,6 @@ export const operations: readonly Operation[] = [
         'Optional fields to retrieve. Defaults to id, username, name, threads_profile_picture_url, threads_biography'
       ),
     },
-    [],
     (client, params) => client.getProfile(params.fields)
   ),
   operation(
@@ -99,7 +98,6 @@ export const operations: readonly Operation[] = [
       after: string('The previous page’s nextCursor, with the same fields and limit'),
       includePagination: boolean('Return { data, nextCursor } instead of the posts array'),
     },
-    [],
     (client, { includePagination, ...params }) =>
       includePagination ? client.getThreadsPage(params) : client.getThreads(params)
   ),
@@ -112,7 +110,6 @@ export const operations: readonly Operation[] = [
       threadId: string('The ID of the thread to retrieve'),
       fields: strings('Optional fields to retrieve'),
     },
-    ['threadId'],
     (client, params) => client.getThread(params.threadId, params.fields)
   ),
   operation(
@@ -138,7 +135,6 @@ export const operations: readonly Operation[] = [
       replyControl: { ...string('Who can reply to this thread'), enum: replyControls },
       expectedUserId: expectedUserIdProperty,
     },
-    [],
     (client, { expectedUserId, ...params }) => {
       if (expectedUserId !== undefined) client.assertUserId(expectedUserId);
       return client.createThread(params);
@@ -160,7 +156,6 @@ export const operations: readonly Operation[] = [
       since: number('Unix timestamp for start of time range'),
       until: number('Unix timestamp for end of time range'),
     },
-    ['metrics'],
     (client, { threadId, metrics, since, until }) => {
       const params = { metric: metrics, since, until };
       return threadId ? client.getThreadInsights(threadId, params) : client.getUserInsights(params);
@@ -176,7 +171,6 @@ export const operations: readonly Operation[] = [
       fields: strings('Optional fields to retrieve for each reply'),
       reverse: boolean('Whether to reverse the order of replies'),
     },
-    ['threadId'],
     (client, { threadId, fields, reverse }) => client.getReplies(threadId, { fields, reverse })
   ),
   operation(
@@ -189,7 +183,6 @@ export const operations: readonly Operation[] = [
       fields: strings('Optional fields to retrieve'),
       reverse: boolean('Whether to reverse the order of replies'),
     },
-    ['threadId'],
     (client, { threadId, fields, reverse }) => client.getConversation(threadId, { fields, reverse })
   ),
   operation(
@@ -203,7 +196,6 @@ export const operations: readonly Operation[] = [
       replyControl: { ...string('Who can reply to this reply'), enum: replyControls },
       expectedUserId: expectedUserIdProperty,
     },
-    ['threadId', 'text'],
     (client, { expectedUserId, threadId, text, replyControl }) => {
       if (expectedUserId !== undefined) client.assertUserId(expectedUserId);
       return client.replyToThread(threadId, text, replyControl);

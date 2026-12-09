@@ -99,26 +99,30 @@ async function openUrlInSystemBrowser(url: string): Promise<void> {
   }
 }
 
+interface PendingAuth {
+  server: http.Server | https.Server;
+  state: string | null;
+  timeout: NodeJS.Timeout | null;
+  commit: Promise<void> | null;
+  resolve: (token: StoredToken) => void;
+  reject: (error: Error) => void;
+}
+
 /**
  * OAuth Server that handles the complete authentication flow
  * Automatically opens browser, handles callback, and stores tokens
  */
 export class OAuthServer {
   private oauth: ThreadsOAuth;
-  private server: http.Server | https.Server | null = null;
   private readonly port: number;
   private readonly host: string;
   private readonly tls: OAuthTlsConfig | null;
   /** The redirect URI that must be registered in the Meta app dashboard. */
   readonly redirectUri: string;
   private readonly tokens: TokenStore;
-  private state: string | null = null;
   private readonly openBrowser: (url: string) => Promise<void>;
-  private authTimeout: NodeJS.Timeout | null = null;
-  private loginCommit: Promise<void> | null = null;
+  private pending: PendingAuth | null = null;
   private serverClosed: Promise<void> = Promise.resolve();
-  private resolveAuth: ((token: StoredToken) => void) | null = null;
-  private rejectAuth: ((error: Error) => void) | null = null;
 
   constructor(config: OAuthServerConfig) {
     this.port = config.port ?? DEFAULT_PORT;
@@ -169,28 +173,37 @@ export class OAuthServer {
     const tlsOptions = await this.loadTlsOptions();
 
     return new Promise((resolve, reject) => {
-      if (this.server) {
+      if (this.pending) {
         reject(new Error('OAuth login already in progress.'));
         return;
       }
-      this.resolveAuth = resolve;
-      this.rejectAuth = reject;
-
       const handler = (req: http.IncomingMessage, res: http.ServerResponse) =>
-        this.handleRequest(req, res);
-      this.server = tlsOptions
+        this.handleRequest(req, res, pending);
+      const server = tlsOptions
         ? https.createServer(tlsOptions, handler)
         : http.createServer(handler);
+      const pending: PendingAuth = {
+        server,
+        state: null,
+        timeout: null,
+        commit: null,
+        resolve,
+        reject,
+      };
+      this.pending = pending;
+
       // A port clash surfaces here; without a listener the promise would hang until the timeout
-      this.server.once('error', (error) => this.settle({ error }));
+      server.once('error', (error) => this.settle(pending, { error }));
       // Loopback only: the authorizing browser runs locally and the callback carries the auth code
-      this.server.listen(this.port, '127.0.0.1', async () => {
-        this.authTimeout = setTimeout(
-          () => this.settle({ error: new Error('Authentication timeout after 5 minutes') }),
+      server.listen(this.port, '127.0.0.1', async () => {
+        if (this.pending !== pending) return;
+        pending.timeout = setTimeout(
+          () =>
+            this.settle(pending, { error: new Error('Authentication timeout after 5 minutes') }),
           AUTH_TIMEOUT_MS
         );
         try {
-          this.state = randomBytes(32).toString('hex');
+          pending.state = randomBytes(32).toString('hex');
           const authUrl = this.oauth.getAuthorizationUrl(
             [
               'threads_basic',
@@ -199,7 +212,7 @@ export class OAuthServer {
               'threads_manage_replies',
               'threads_read_replies',
             ],
-            this.state
+            pending.state
           );
 
           console.error('');
@@ -224,7 +237,7 @@ export class OAuthServer {
           // Try to open browser
           await this.openBrowser(authUrl);
         } catch (error) {
-          this.settle({ error: toError(error) });
+          this.settle(pending, { error: toError(error) });
         }
       });
     });
@@ -234,10 +247,11 @@ export class OAuthServer {
    * Stop waiting for authentication. If credentials are already being committed, await the result.
    */
   async stop(): Promise<void> {
-    if (this.loginCommit) {
-      await this.loginCommit.catch(() => undefined); // The callback settles success or failure.
-    } else {
-      this.settle({ error: new Error('OAuth server stopped') });
+    const pending = this.pending;
+    if (pending?.commit) {
+      await pending.commit.catch(() => undefined); // The callback settles success or failure.
+    } else if (pending) {
+      this.settle(pending, { error: new Error('OAuth server stopped') });
     }
     await this.serverClosed;
   }
@@ -246,27 +260,20 @@ export class OAuthServer {
    * Settle the pending authentication exactly once and tear down the callback server.
    * Every exit path (callback, denial, listen error, timeout, stop) goes through here.
    */
-  private settle(result: { token: StoredToken } | { error: Error }): void {
-    this.state = null;
-    this.clearAuthTimeout();
-    const server = this.server;
-    this.server = null;
-    if (server) {
-      this.serverClosed = new Promise((resolve) => {
-        server.close(() => resolve());
-        // Browsers keep the success page's keep-alive socket open; do not wait on it
-        server.closeAllConnections?.();
-      });
-    }
-
-    const resolve = this.resolveAuth;
-    const reject = this.rejectAuth;
-    this.resolveAuth = null;
-    this.rejectAuth = null;
+  private settle(pending: PendingAuth, result: { token: StoredToken } | { error: Error }): void {
+    if (this.pending !== pending) return;
+    this.pending = null;
+    pending.state = null;
+    this.clearAuthTimeout(pending);
+    this.serverClosed = new Promise((resolve) => {
+      pending.server.close(() => resolve());
+      // Browsers keep the success page's keep-alive socket open; do not wait on it
+      pending.server.closeAllConnections?.();
+    });
     if ('token' in result) {
-      resolve?.(result.token);
+      pending.resolve(result.token);
     } else {
-      reject?.(result.error);
+      pending.reject(result.error);
     }
   }
 
@@ -311,92 +318,100 @@ export class OAuthServer {
   /**
    * Handle HTTP requests to the OAuth callback server
    */
-  private async handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  private async handleRequest(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    pending: PendingAuth
+  ): Promise<void> {
     const url = new URL(req.url || '', `${this.protocol}://${this.host}:${this.port}`);
 
-    if (url.pathname === '/callback') {
-      const callbackServer = this.server;
-      if (!callbackServer || !this.state || url.searchParams.get('state') !== this.state) {
-        res.writeHead(400, { 'Content-Type': 'text/html' });
-        res.end(this.getErrorPage('Invalid or missing OAuth state'));
-        return;
-      }
-      this.state = null; // A matching callback may only consume this login once.
-      const code = url.searchParams.get('code');
-      const error = url.searchParams.get('error');
-
-      if (error) {
-        res.writeHead(400, { 'Content-Type': 'text/html' });
-        res.end(this.getErrorPage(error));
-        this.settle({ error: new Error(`OAuth error: ${error}`) });
-        return;
-      }
-
-      if (!code) {
-        res.writeHead(400, { 'Content-Type': 'text/html' });
-        res.end(this.getErrorPage('No authorization code received'));
-        this.settle({ error: new Error('No authorization code received') });
-        return;
-      }
-
-      try {
-        console.error('🔄 Exchanging authorization code for tokens...');
-
-        // Complete OAuth flow
-        const result = await this.oauth.completeOAuthFlow(code);
-        if (this.server !== callbackServer) return;
-        // Do not time out after the exchange while committing the new credentials.
-        this.clearAuthTimeout();
-
-        const token: StoredToken = {
-          accessToken: result.accessToken,
-          expiresAt: Date.now() + result.expiresIn * 1000,
-          userId: result.userId,
-        };
-
-        // Save token
-        this.loginCommit = this.tokens.saveLogin(token);
-        try {
-          await this.loginCommit;
-        } finally {
-          this.loginCommit = null;
-        }
-
-        console.error('');
-        console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-        console.error('✅ AUTHORIZATION SUCCESSFUL!');
-        console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-        console.error('');
-        console.error(`👤 User ID: ${result.userId}`);
-        console.error(`⏰ Token expires in ${Math.floor(result.expiresIn / 86400)} days`);
-        console.error(`💾 Token saved to: ${this.tokens.path}`);
-        console.error('');
-        console.error('🎉 You can close the browser window now!');
-        console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-        console.error('');
-
-        res.writeHead(200, { 'Content-Type': 'text/html' });
-        res.end(this.getSuccessPage());
-
-        this.settle({ token });
-      } catch (error) {
-        if (this.server !== callbackServer) return;
-        // Translate exchange or disk failures for the browser and CLI without dumping Axios data.
-        const message = describeOAuthFailure('Could not complete OAuth login', error);
-        res.writeHead(500, { 'Content-Type': 'text/html' });
-        res.end(this.getErrorPage(message));
-        this.settle({ error: new Error(message, { cause: error }) });
-      }
-    } else {
+    if (url.pathname !== '/callback') {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
       res.end('Not Found');
+      return;
+    }
+
+    if (
+      this.pending !== pending ||
+      !pending.state ||
+      url.searchParams.get('state') !== pending.state
+    ) {
+      res.writeHead(400, { 'Content-Type': 'text/html' });
+      res.end(this.getErrorPage('Invalid or missing OAuth state'));
+      return;
+    }
+    pending.state = null; // A matching callback may only consume this login once.
+    const code = url.searchParams.get('code');
+    const error = url.searchParams.get('error');
+
+    if (error) {
+      res.writeHead(400, { 'Content-Type': 'text/html' });
+      res.end(this.getErrorPage(error));
+      this.settle(pending, { error: new Error(`OAuth error: ${error}`) });
+      return;
+    }
+
+    if (!code) {
+      res.writeHead(400, { 'Content-Type': 'text/html' });
+      res.end(this.getErrorPage('No authorization code received'));
+      this.settle(pending, { error: new Error('No authorization code received') });
+      return;
+    }
+
+    try {
+      console.error('🔄 Exchanging authorization code for tokens...');
+
+      // Complete OAuth flow
+      const result = await this.oauth.completeOAuthFlow(code);
+      if (this.pending !== pending) return;
+      // Do not time out after the exchange while committing the new credentials.
+      this.clearAuthTimeout(pending);
+
+      const token: StoredToken = {
+        accessToken: result.accessToken,
+        expiresAt: Date.now() + result.expiresIn * 1000,
+        userId: result.userId,
+      };
+
+      // Save token
+      pending.commit = this.tokens.saveLogin(token);
+      try {
+        await pending.commit;
+      } finally {
+        pending.commit = null;
+      }
+
+      console.error('');
+      console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      console.error('✅ AUTHORIZATION SUCCESSFUL!');
+      console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      console.error('');
+      console.error(`👤 User ID: ${result.userId}`);
+      console.error(`⏰ Token expires in ${Math.floor(result.expiresIn / 86400)} days`);
+      console.error('💾 OAuth session saved locally.');
+      console.error('');
+      console.error('🎉 You can close the browser window now!');
+      console.error('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      console.error('');
+
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end(this.getSuccessPage());
+
+      this.settle(pending, { token });
+    } catch (error) {
+      if (this.pending !== pending) return;
+      // Translate exchange or disk failures for the browser and CLI without dumping Axios data.
+      const message = describeOAuthFailure('Could not complete OAuth login', error);
+      res.writeHead(500, { 'Content-Type': 'text/html' });
+      res.end(this.getErrorPage(message));
+      this.settle(pending, { error: new Error(message, { cause: error }) });
     }
   }
 
-  private clearAuthTimeout(): void {
-    if (this.authTimeout) {
-      clearTimeout(this.authTimeout);
-      this.authTimeout = null;
+  private clearAuthTimeout(pending: PendingAuth): void {
+    if (pending.timeout) {
+      clearTimeout(pending.timeout);
+      pending.timeout = null;
     }
   }
 

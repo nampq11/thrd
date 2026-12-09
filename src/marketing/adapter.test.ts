@@ -38,6 +38,14 @@ const readExamples = {
     input: { ...scope, campaignId: fixture.campaign.campaignId },
     output: { ok: true, report: { connected: false, posts: [] } },
   },
+  'experiment.report': {
+    input: { ...scope, experimentId: 'experiment_an', weekStart: '2030-01-14' },
+    output: { ok: true, report: { experimentId: 'experiment_an', variants: [] } },
+  },
+  'inbox.list': {
+    input: scope,
+    output: { ok: true, items: [], ideas: [] },
+  },
 } as const;
 let adapter: MarketingClient;
 let app: ReturnType<typeof createServer>;
@@ -133,6 +141,8 @@ it('discovers scoped draft, profile, schedule and report tools without a local T
       'marketing_profile_read',
       'marketing_profile_list',
       'marketing_report_read',
+      'marketing_experiment_report',
+      'marketing_inbox_list',
     ])
   );
   expect(names).not.toContain('threads_create_thread');

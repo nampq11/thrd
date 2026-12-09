@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { withTokenWriteLock } from './token-lock.js';
+import { hasErrorCode, withTokenWriteLock } from './token-lock.js';
 import type { StoredToken } from './oauth.js';
 
 const tokenFile = z.object({
@@ -12,10 +12,6 @@ const tokenFile = z.object({
   expiresAt: z.number().int().min(0).max(8.64e15),
   userId: z.string().min(1),
 });
-
-function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && 'code' in error && error.code === code;
-}
 
 class TokenStoreError extends Error {
   constructor(
@@ -45,7 +41,7 @@ export class TokenStore {
       data = await readFile(this.path, 'utf-8');
     } catch (error) {
       // Only a missing file means there is no saved session. Permissions and I/O failures propagate.
-      if (hasCode(error, 'ENOENT')) return null;
+      if (hasErrorCode(error, 'ENOENT')) return null;
       throw error;
     }
     let record: z.infer<typeof tokenFile>;

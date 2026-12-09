@@ -4,7 +4,16 @@ import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-function hasCode(error: unknown, ...codes: string[]): boolean {
+const MAX_LOCK_ATTEMPTS = 20;
+const LOCK_RETRY_DELAY_MS = 50;
+const OWNER_PATTERN = /^([a-f0-9]{16})-([1-9]\d*)-[a-f0-9]{32}$/;
+
+type LockState =
+  | { kind: 'missing' }
+  | { kind: 'empty' }
+  | { kind: 'held'; owner: string; host: string; pid: number };
+
+export function hasErrorCode(error: unknown, ...codes: string[]): boolean {
   return (
     error instanceof Error &&
     'code' in error &&
@@ -13,16 +22,19 @@ function hasCode(error: unknown, ...codes: string[]): boolean {
   );
 }
 
-async function readOwner(lock: string): Promise<string | undefined | null> {
+async function readLockState(lock: string): Promise<LockState> {
   try {
     const [owner, ...unexpected] = await readdir(lock);
-    if (unexpected.length || (owner && !/^[a-f0-9]{16}-[1-9]\d*-[a-f0-9]{32}$/.test(owner))) {
+    if (unexpected.length) {
       throw new Error(`Unexpected OAuth lock contents at ${lock}.`);
     }
-    return owner;
+    if (!owner) return { kind: 'empty' };
+    const match = OWNER_PATTERN.exec(owner);
+    if (!match) throw new Error(`Unexpected OAuth lock contents at ${lock}.`);
+    return { kind: 'held', owner, host: match[1], pid: Number(match[2]) };
   } catch (error) {
-    if (hasCode(error, 'ENOENT')) return null; // The other writer released its lock.
-    if (hasCode(error, 'ENOTDIR')) {
+    if (hasErrorCode(error, 'ENOENT')) return { kind: 'missing' }; // The other writer released its lock.
+    if (hasErrorCode(error, 'ENOTDIR')) {
       throw new Error(
         `Unrecognized OAuth lock at ${lock}. Remove it only after stopping all CLI and MCP processes using this store.`,
         { cause: error }
@@ -37,8 +49,8 @@ function processIsGone(pid: number): boolean {
     process.kill(pid, 0);
     return false;
   } catch (error) {
-    if (hasCode(error, 'ESRCH')) return true;
-    if (hasCode(error, 'EPERM')) return false; // The process exists but belongs to another user.
+    if (hasErrorCode(error, 'ESRCH')) return true;
+    if (hasErrorCode(error, 'EPERM')) return false; // The process exists but belongs to another user.
     throw error;
   }
 }
@@ -49,14 +61,14 @@ async function release(lock: string, owner?: string): Promise<void> {
       await unlink(join(lock, owner));
     } catch (error) {
       // Another reclaimer may already have removed this exact dead-owner marker.
-      if (!hasCode(error, 'ENOENT')) throw error;
+      if (!hasErrorCode(error, 'ENOENT')) throw error;
     }
   }
   try {
     await rmdir(lock);
   } catch (error) {
     // Never remove a replacement directory: it already contains its live owner's marker.
-    if (!hasCode(error, 'ENOENT', 'ENOTEMPTY', 'EEXIST')) throw error;
+    if (!hasErrorCode(error, 'ENOENT', 'ENOTEMPTY', 'EEXIST')) throw error;
   }
 }
 
@@ -70,26 +82,27 @@ export async function withTokenWriteLock<T>(
   const owner = `${host}-${process.pid}-${randomBytes(16).toString('hex')}`;
   try {
     await writeFile(join(candidate, owner), '', { flag: 'wx', mode: 0o600 });
-    for (let attempt = 0; attempt <= 20; attempt++) {
+    for (let attempt = 0; attempt <= MAX_LOCK_ATTEMPTS; attempt++) {
       try {
         // Acquire by moving a nonempty directory into place. No contender can replace a nonempty lock.
         await rename(candidate, lock);
       } catch (error) {
-        const existingDirectory = hasCode(error, 'ENOTEMPTY', 'EEXIST', 'ENOTDIR');
+        const existingDirectory = hasErrorCode(error, 'ENOTEMPTY', 'EEXIST', 'ENOTDIR');
         const windowsRenameDenied =
-          process.platform === 'win32' && hasCode(error, 'EPERM', 'EACCES');
+          process.platform === 'win32' && hasErrorCode(error, 'EPERM', 'EACCES');
         if (!existingDirectory && !windowsRenameDenied) throw error;
-        const current = await readOwner(lock);
+        const current = await readLockState(lock);
         // The owner can disappear between a denied Windows rename and the directory read.
-        if (current === null && windowsRenameDenied && attempt === 20) throw error;
-        if (current === undefined) {
+        if (current.kind === 'missing' && windowsRenameDenied && attempt === MAX_LOCK_ATTEMPTS) {
+          throw error;
+        }
+        if (current.kind === 'empty') {
           // Windows may refuse to rename over an empty directory left during release.
           await release(lock);
-        } else if (current !== null) {
-          const [ownerHost, pid] = current.split('-');
-          if (ownerHost === host && processIsGone(Number(pid))) await release(lock, current);
+        } else if (current.kind === 'held' && current.host === host && processIsGone(current.pid)) {
+          await release(lock, current.owner);
         }
-        if (attempt < 20) await sleep(50);
+        if (attempt < MAX_LOCK_ATTEMPTS) await sleep(LOCK_RETRY_DELAY_MS);
         continue;
       }
 

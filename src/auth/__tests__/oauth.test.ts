@@ -64,21 +64,18 @@ describe('ThreadsOAuth', () => {
       });
     });
 
-    it('should throw error on invalid response', async () => {
-      const mockResponse = {
-        data: {
-          invalid: 'response',
-        },
-      };
+    it.each([{ invalid: 'response' }, { access_token: 'short-token', token_type: 123 }])(
+      'should throw error on invalid response %j',
+      async (data) => {
+        vi.mocked(axios.create).mockReturnValue({
+          post: vi.fn().mockResolvedValue({ data }),
+        } as any);
 
-      vi.mocked(axios.create).mockReturnValue({
-        post: vi.fn().mockResolvedValue(mockResponse),
-      } as any);
+        oauth = new ThreadsOAuth(mockConfig);
 
-      oauth = new ThreadsOAuth(mockConfig);
-
-      await expect(oauth.exchangeCodeForToken('auth-code-123')).rejects.toThrow();
-    });
+        await expect(oauth.exchangeCodeForToken('auth-code-123')).rejects.toThrow();
+      }
+    );
   });
 
   describe('getLongLivedToken', () => {
@@ -165,12 +162,12 @@ describe('ThreadsOAuth', () => {
   });
 
   describe('completeOAuthFlow', () => {
-    it('should complete full OAuth flow', async () => {
+    it('completes the flow when the short-lived token response omits token_type', async () => {
       const mockClient = {
         post: vi.fn().mockResolvedValue({
           data: {
             access_token: 'short-token',
-            token_type: 'bearer',
+            user_id: '123456789',
           },
         }),
         get: vi

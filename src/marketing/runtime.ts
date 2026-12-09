@@ -78,7 +78,11 @@ export async function runMarketingRuntime(
     appId && appSecret
       ? createMarketingOAuth(
           { appId, appSecret, redirectUri: `${origin}/oauth/threads/callback` },
-          { includeReplyScopes: env.THRD_MARKETING_REPLY_SCOPES === 'true' }
+          {
+            includeReplyScopes: env.THRD_MARKETING_REPLY_SCOPES === 'true',
+            includeMentionScope: env.THRD_MARKETING_MENTION_SCOPE === 'true',
+            includeInsightsScope: env.THRD_MARKETING_INSIGHTS_SCOPE === 'true',
+          }
         )
       : undefined;
   const app = createMarketingApp({
@@ -86,6 +90,7 @@ export async function runMarketingRuntime(
     publisher,
     setupToken: env.THRD_MARKETING_SETUP_TOKEN || '',
     oauth,
+    enableThreadMetrics: env.THRD_MARKETING_INSIGHTS_SCOPE === 'true',
   });
   const host = env.THRD_MARKETING_HOST || '127.0.0.1';
   const server = createMarketingServer(app, origin);

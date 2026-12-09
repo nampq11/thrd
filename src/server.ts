@@ -43,12 +43,16 @@ export class ThreadsMCPServer {
 
       const operation = operations.find((entry) => entry.tool.name === params.name);
       if (!operation) throw new Error(`Unknown tool: ${params.name}`);
+      const prepared = operation.prepare(params.arguments ?? {});
+      if (!prepared.ok) {
+        throw new Error(`Invalid parameters: ${JSON.stringify(prepared.error.errors)}`);
+      }
       try {
-        const output = await operation.prepare(params.arguments ?? {})(this.client);
+        const output = await prepared.execute(this.client);
         return { content: [{ type: 'text', text: JSON.stringify(output, null, 2) }] };
       } catch (error) {
         if (error instanceof z.ZodError) {
-          throw new Error(`Invalid parameters: ${JSON.stringify(error.errors)}`);
+          throw new Error(`Invalid Threads API response: ${JSON.stringify(error.errors)}`);
         }
         throw error;
       }

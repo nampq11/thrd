@@ -1,13 +1,9 @@
 import { readFile } from 'node:fs/promises';
-import { z } from 'zod';
 import { ThreadsAPIError } from './client/threads-client.js';
 import { describeGraphFailure } from './graph-error.js';
 import { MarketingClient, marketingOperations } from './marketing/adapter.js';
-import { operations } from './operations.js';
+import { operations, type InputProperty, type Operation } from './operations.js';
 import type { ThreadsSession } from './session.js';
-
-type Operation = (typeof operations)[number];
-type InputProperty = Operation['tool']['inputSchema']['properties'][string];
 
 export class UsageError extends Error {}
 
@@ -22,6 +18,13 @@ function optionName(field: string): string {
   return `--${field.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
 }
 
+const flagPlaceholders: Record<InputProperty['type'], string> = {
+  array: 'a,b,…',
+  boolean: '[true|false]',
+  number: 'N',
+  string: '<value>',
+};
+
 function synopsis(operation: Operation): string {
   const { properties, required } = operation.tool.inputSchema;
   const positional =
@@ -29,15 +32,7 @@ function synopsis(operation: Operation): string {
   const flags = Object.entries(properties)
     .filter(([field]) => field !== operation.positional)
     .map(([field, property]) => {
-      const value =
-        property.type === 'array'
-          ? 'a,b,…'
-          : property.type === 'boolean'
-            ? '[true|false]'
-            : property.type === 'number'
-              ? 'N'
-              : '<value>';
-      const flag = `${optionName(field)} ${value}`;
+      const flag = `${optionName(field)} ${flagPlaceholders[property.type]}`;
       return required?.includes(field) ? flag : `[${flag}]`;
     });
   return [operation.command.join(' ') + (positional || ''), ...flags, '[--json]'].join(' ');
@@ -198,20 +193,17 @@ export async function runCli(
   if (wantsHelp(flags)) {
     const fields = Object.entries(operation.tool.inputSchema.properties).map(
       ([field, property]) =>
-        `  ${optionName(field)}: ${property.description}${property.enum ? ` (${property.enum.join(', ')})` : ''}`
+        `  ${optionName(field)}: ${property.description}${property.type === 'string' && property.enum ? ` (${property.enum.join(', ')})` : ''}`
     );
     return `Usage: thrd ${synopsis(operation)}\n\n${operation.tool.description}\n${fields.join('\n')}`;
   }
 
   const { json, input } = parseInput(operation, flags);
-  let execute: ReturnType<Operation['prepare']>;
-  try {
-    execute = operation.prepare(input);
-  } catch (error) {
-    if (!(error instanceof z.ZodError)) throw error;
+  const prepared = operation.prepare(input);
+  if (!prepared.ok) {
     throw new UsageError(
-      error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`).join('; ')
+      prepared.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`).join('; ')
     );
   }
-  return JSON.stringify(await execute(await session.connect('cli')), null, json ? 0 : 2);
+  return JSON.stringify(await prepared.execute(await session.connect('cli')), null, json ? 0 : 2);
 }
