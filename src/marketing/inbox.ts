@@ -239,6 +239,11 @@ export class InboxService {
         )
           return noAccess();
       }
+      if (flagSensitive && assigneeId && assigneeId !== actor.actorId)
+        return draftFailure(
+          'INVALID_INPUT',
+          'Mục nhạy cảm chỉ có thể giao cho chủ workspace. Chọn "Chủ workspace" hoặc "Chưa giao" trước khi đánh dấu.'
+        );
       const sensitive = Boolean(item.sensitive || flagSensitive);
       if (reviewSensitive && (!human || !sensitive || flagSensitive)) return noAccess();
       if (sensitive && assigneeId && (!human || assigneeId !== actor.actorId)) return noAccess();

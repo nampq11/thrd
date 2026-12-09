@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { MarketingAccountSchema, type MarketingDraft } from '../types/marketing.js';
-import type { MarketingActor } from './accounts.js';
+import { MarketingAccessError, type MarketingActor } from './accounts.js';
 import type { AttributionService, WindowAttribution } from './attribution.js';
 import { draftFailure, draftSection, findDraft, type DraftScope } from './draft-store.js';
 import type { ThreadMetrics } from './experiments-meta.js';
 import type { ProfileService } from './profiles.js';
 import type { MarketingStore } from './store.js';
+
+const metricsCacheMs = 15 * 60_000;
 
 const accountScope = MarketingAccountSchema.pick({ workspaceId: true, accountId: true }).shape;
 const id = accountScope.workspaceId.max(128);
@@ -90,7 +92,7 @@ type ReportPost = {
   attribution: WindowAttribution | { status: 'excluded' };
   threads:
     | { status: 'available'; lifetime: ThreadMetrics; observedAt: string }
-    | { status: 'unavailable' };
+    | { status: 'unavailable'; reason: 'excluded' | 'disabled' | 'permission' | 'error' };
 };
 
 interface ExperimentOptions {
@@ -173,6 +175,7 @@ function summarizeVariant(variant: Variant, posts: readonly ReportPost[]) {
 export class ExperimentService {
   private readonly drafts;
   private readonly now;
+  private readonly metricsCache = new Map<string, { at: number; metrics: ThreadMetrics }>();
 
   constructor(
     store: MarketingStore,
@@ -353,7 +356,7 @@ export class ExperimentService {
           : { status: 'excluded' },
         threads: eligible
           ? await this.metrics(actor, scope, draft.publication.threadsPostId)
-          : { status: 'unavailable' },
+          : { status: 'unavailable', reason: 'excluded' },
       }))
     );
     const groups = [summarizeVariant('A', posts), summarizeVariant('B', posts)];
@@ -386,15 +389,33 @@ export class ExperimentService {
     scope: DraftScope,
     postId: string
   ): Promise<ReportPost['threads']> {
-    if (this.options.readThreadMetrics) {
-      try {
-        const lifetime = await this.options.readThreadMetrics(actor, scope, postId);
-        if (Object.keys(lifetime).length)
-          return { status: 'available', lifetime, observedAt: this.now().toISOString() };
-      } catch {
-        // Missing OAuth permission or an upstream failure leaves this observation unavailable.
-      }
+    if (!this.options.readThreadMetrics) return { status: 'unavailable', reason: 'disabled' };
+    const key = JSON.stringify([scope.workspaceId, scope.accountId, postId]);
+    const cached = this.metricsCache.get(key);
+    const now = this.now();
+    if (cached && now.getTime() - cached.at < metricsCacheMs) {
+      return this.observation(cached.metrics, now);
     }
-    return { status: 'unavailable' };
+    try {
+      const metrics = await this.options.readThreadMetrics(actor, scope, postId);
+      this.metricsCache.set(key, { at: now.getTime(), metrics });
+      return this.observation(metrics, now);
+    } catch (error) {
+      // One post's missing insights permission or upstream failure must not drop the whole report.
+      console.error(
+        `Threads insights unavailable for post ${postId}:`,
+        error instanceof Error ? error.name : typeof error
+      );
+      return {
+        status: 'unavailable',
+        reason: error instanceof MarketingAccessError ? 'permission' : 'error',
+      };
+    }
+  }
+
+  private observation(metrics: ThreadMetrics, now: Date): ReportPost['threads'] {
+    return Object.keys(metrics).length
+      ? { status: 'available', lifetime: metrics, observedAt: now.toISOString() }
+      : { status: 'unavailable', reason: 'error' };
   }
 }

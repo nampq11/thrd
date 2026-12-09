@@ -55,7 +55,14 @@ export async function syncInbox(
         if (error instanceof MarketingAccessError) {
           return { imported, status: error.code === 'FORBIDDEN' ? 'permission' : 'reconnect' };
         }
-        if (!(error instanceof InboxSourceError)) return { imported, status: 'unavailable' };
+        if (!(error instanceof InboxSourceError)) {
+          // Store and lock failures are unexpected; the UI only asks to retry, so log the cause.
+          console.error(
+            `Inbox ${stream} sync failed:`,
+            error instanceof Error ? error.name : typeof error
+          );
+          return { imported, status: 'unavailable' };
+        }
         if (error.reason === 'reconnect' && credentials) {
           await accounts.markPublishingCredentialsInvalid(
             workspaceId,
@@ -70,11 +77,12 @@ export async function syncInbox(
             : Boolean(snapshot.replies.postCursor || snapshot.replies.batch?.replyCursor);
         if (!progressed) return { imported, status: 'unavailable' };
         await section.transact((state) => {
+          // Cursors can expire. Restart just this stream; already imported items retain their state.
           const current = state.accounts[key];
           if (!current || current[stream].revision !== revision) return;
-          // Cursors can expire. Restart just this stream; already imported items retain their state.
           current[stream] = { revision: revision + 1 };
         });
+        console.warn(`Inbox ${stream} cursor expired; restarting this stream from the beginning.`);
         return { imported, status: 'restarted' };
       }
     }

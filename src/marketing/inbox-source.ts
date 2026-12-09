@@ -136,6 +136,8 @@ export class MetaInboxSource implements InboxSource {
     const message = parsed.success ? (parsed.data.error.message ?? '') : '';
     if (code === 190) throw new InboxSourceError('reconnect');
     if (code === 10 || code === 200) throw new InboxSourceError('permission');
+    // Graph documents invalid "after" cursors only as code 100 with a "(#100) ... cursor" message and no
+    // error_subcode. If Meta rewords it, an expired cursor degrades to `unavailable` instead of restarting.
     if (
       after &&
       code === 100 &&
@@ -143,6 +145,10 @@ export class MetaInboxSource implements InboxSource {
     ) {
       throw new InboxSourceError('cursor');
     }
+    console.error(
+      `Threads inbox request ${path} failed:`,
+      `HTTP ${response.status}${code === undefined ? '' : `, Meta code ${code}`}`
+    );
     throw new InboxSourceError('unavailable');
   }
 }

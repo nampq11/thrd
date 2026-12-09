@@ -12,6 +12,13 @@ interface StoredReply {
   replyId?: string;
 }
 
+// The transaction's discriminated result; `pending` means an earlier request already holds every key.
+type Reservation =
+  | { kind: 'reserved' }
+  | { kind: 'pending'; entry: StoredReply }
+  | { kind: 'conflict'; conflict: StoredReply }
+  | { kind: 'already-replied' };
+
 export class MarketingReplies {
   private readonly section;
 
@@ -39,7 +46,7 @@ export class MarketingReplies {
     const fingerprint = createHash('sha256')
       .update(JSON.stringify([threadId, text]))
       .digest('hex');
-    const original = await this.section.transact((state) => {
+    const original = await this.section.transact<Reservation>((state) => {
       if (
         options.inboxReply === 'first' ||
         (options.inboxReply === 'retry' && state.replies[inboxKey]?.fingerprint === fingerprint)
@@ -48,19 +55,33 @@ export class MarketingReplies {
       }
       const existing = keys.flatMap((key) => (state.replies[key] ? [state.replies[key]] : []));
       const conflict = existing.find((entry) => entry.fingerprint !== fingerprint);
-      if (conflict) return conflict;
+      if (conflict) {
+        // A settled inbox entry with an unused request key: this item was already replied to.
+        const alreadyReplied =
+          conflict.replyId !== undefined && !state.replies[keys[0]] && keys.includes(inboxKey);
+        return alreadyReplied ? { kind: 'already-replied' } : { kind: 'conflict', conflict };
+      }
       const settled = existing.find((entry) => entry.replyId);
-      if (settled || !existing.length) {
-        for (const key of keys) state.replies[key] ??= settled ?? { fingerprint };
+      if (existing.length) {
+        const entry = settled ?? existing[0];
+        for (const key of keys) state.replies[key] ??= entry;
+        return { kind: 'pending', entry };
       }
-      return settled ?? existing[0];
+      for (const key of keys) state.replies[key] = { fingerprint };
+      return { kind: 'reserved' };
     });
-    if (original) {
-      if (original.fingerprint !== fingerprint) {
-        return draftFailure('IDEMPOTENCY_CONFLICT', 'Khóa thử lại đã được dùng cho yêu cầu khác.');
-      }
-      return original.replyId
-        ? { ok: true as const, reply: { id: original.replyId, threadId } }
+    if (original.kind === 'already-replied') {
+      return draftFailure(
+        'INVALID_STATE',
+        'Mục này đã có phản hồi. Dùng `post.reply` với khóa mới nếu cần gửi thêm.'
+      );
+    }
+    if (original.kind === 'conflict') {
+      return draftFailure('IDEMPOTENCY_CONFLICT', 'Khóa thử lại đã được dùng cho yêu cầu khác.');
+    }
+    if (original.kind === 'pending') {
+      return original.entry.replyId
+        ? { ok: true as const, reply: { id: original.entry.replyId, threadId } }
         : draftFailure('INVALID_STATE', 'Phản hồi đang được gửi hoặc cần kiểm tra trên Threads.');
     }
 

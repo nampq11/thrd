@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fixture from '../../docs/fixtures/marketing-v1.json';
 import { MarketingDraftSchema } from '../types/marketing.js';
 import type { MarketingActor } from './accounts.js';
 import { marketingLandingLink } from './attribution-link.js';
 import { AttributionService } from './attribution.js';
 import { draftSection } from './draft-store.js';
-import { readMetaThreadMetrics } from './experiments-meta.js';
+import { readMetaThreadMetrics, ThreadMetricsError } from './experiments-meta.js';
 import { ExperimentReportInput, ExperimentService } from './experiments.js';
 import { experimentPage } from './experiments-web.js';
 import { ProfileService, reviewProfile } from './profiles.js';
@@ -229,9 +229,14 @@ describe('weekly writing experiments', () => {
           {
             draftId: 'beta',
             attribution: { status: 'available', arrivals: 0, firstMessages: 0 },
-            threads: { status: 'unavailable' },
+            threads: { status: 'unavailable', reason: 'error' },
           },
-          { draftId: 'mismatch', state: 'content_mismatch', attribution: { status: 'excluded' } },
+          {
+            draftId: 'mismatch',
+            state: 'content_mismatch',
+            attribution: { status: 'excluded' },
+            threads: { status: 'unavailable', reason: 'excluded' },
+          },
         ],
         groups: [
           { variant: 'A', posts: 1, excludedPosts: 1, firstMessagesPer100Arrivals: 50 },
@@ -251,6 +256,29 @@ describe('weekly writing experiments', () => {
       owner: false,
     });
     expect(result).toMatchObject({ body: expect.stringContaining('Lượt xem cộng dồn') });
+    expect(result).toMatchObject({
+      body: expect.stringContaining('Không đọc được chỉ số Threads'),
+    });
+    // A repeated render within the cache window neither calls Threads nor logs again.
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const reads: string[] = [];
+    const cached = new ExperimentService(store, {
+      profiles,
+      attribution,
+      now: () => new Date(time),
+      readThreadMetrics: async (_actor, _scope, postId) => {
+        reads.push(postId);
+        return { views: 45 };
+      },
+    });
+    try {
+      await cached.report({ ...scope, experimentId }, workspace.timeZone, actor);
+      await cached.report({ ...scope, experimentId }, workspace.timeZone, actor);
+    } finally {
+      log.mockRestore();
+    }
+    expect(reads).toEqual(['100', '101']);
+    expect(log).not.toHaveBeenCalled();
     await expect(
       experimentPage(service, {
         actor,
@@ -296,6 +324,15 @@ describe('weekly writing experiments', () => {
 });
 
 it('reads only verified lifetime metrics from the fixed Threads Insights endpoint', async () => {
+  const failed = await readMetaThreadMetrics(
+    { userId: '8', accessToken: 'fixture' },
+    '10',
+    async () =>
+      Response.json({ error: { code: 10, message: 'sensitive response payload' } }, { status: 400 })
+  ).catch((error: unknown) => error);
+  expect(failed).toBeInstanceOf(ThreadMetricsError);
+  expect(failed).toMatchObject({ statusCode: 400, metaCode: 10 });
+  expect(String(failed)).not.toContain('sensitive response payload');
   const values = await readMetaThreadMetrics(
     { userId: '8', accessToken: 'fixture' },
     '10',

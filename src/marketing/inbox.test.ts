@@ -359,9 +359,85 @@ describe('marketing inbox', () => {
       text: 'Mình bổ sung một chi tiết.',
     });
     expect(publish).toHaveBeenCalledTimes(2);
+    // A fresh `inbox.reply` on an item that already has a reply is not a key conflict.
+    expect(
+      await inbox.execute(agentActor, {
+        ...scope,
+        operation: 'inbox.reply',
+        itemId: '501',
+        idempotencyKey: 'inbox-followup',
+        text: 'Mình bổ sung một chi tiết nữa.',
+      })
+    ).toMatchObject({
+      error: { code: 'INVALID_STATE', message: expect.stringContaining('post.reply') },
+    });
+    expect(publish).toHaveBeenCalledTimes(2);
     expect(await inbox.listUnhandled(owner, scope)).toEqual([
       { id: '502', username: 'reader_502' },
     ]);
+  });
+
+  it('keeps a newly sensitive item with the workspace owner instead of refusing the owner', async () => {
+    const { owner, scope } = await workspace();
+    const agent = await accounts.createAgent(
+      owner,
+      scope.workspaceId,
+      scope.accountId,
+      'Người xử lý',
+      ['post.reply']
+    );
+    const inbox = service(sourceWithMentions(entry('601')));
+    await inbox.execute(owner, { ...scope, operation: 'inbox.sync' });
+    const update = {
+      ...scope,
+      operation: 'inbox.update' as const,
+      itemId: '601',
+      status: 'assigned' as const,
+      category: 'other' as const,
+      assigneeId: agent.actorId,
+    };
+    const agentActor = await auth(agent.credential);
+    expect(await inbox.execute(owner, { ...update, expectedRevision: 1 })).toMatchObject({
+      ok: true,
+      item: { assigneeId: agent.actorId },
+    });
+    // Flagging while an agent is still assigned is a correctable input error, not "no access".
+    expect(
+      await inbox.execute(owner, { ...update, expectedRevision: 2, flagSensitive: true })
+    ).toMatchObject({
+      error: { code: 'INVALID_INPUT', message: expect.stringContaining('chủ workspace') },
+    });
+    expect(await inbox.list(owner, scope)).toMatchObject({
+      items: [{ id: '601', sensitive: false, assigneeId: agent.actorId }],
+    });
+    // Unassigning in the same request lets the owner flag it.
+    expect(
+      await inbox.execute(owner, {
+        ...update,
+        expectedRevision: 2,
+        status: 'new',
+        assigneeId: null,
+        flagSensitive: true,
+      })
+    ).toMatchObject({ ok: true, item: { sensitive: true, status: 'new' } });
+    // Once sensitive, only the owner may take it.
+    expect(
+      await inbox.execute(owner, {
+        ...update,
+        status: 'assigned',
+        expectedRevision: 3,
+      })
+    ).toMatchObject({ error: { code: 'FORBIDDEN' } });
+    expect(
+      await inbox.execute(owner, { ...update, expectedRevision: 3, assigneeId: owner.actorId })
+    ).toMatchObject({ ok: true, item: { sensitive: true, assigneeId: owner.actorId } });
+    expect(await inbox.list(agentActor, scope)).toMatchObject({
+      ok: true,
+      items: [],
+    });
+    expect(await inbox.list(owner, scope)).toMatchObject({
+      items: [{ id: '601', sensitive: true, assigneeId: owner.actorId }],
+    });
   });
 });
 

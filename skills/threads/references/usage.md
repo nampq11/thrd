@@ -68,6 +68,10 @@ Dùng `marketing inbox.list` hoặc `marketing_inbox_list` với `workspaceId` v
 `accountId` để xem phản hồi đã đồng bộ. Nếu một mục cần người xem xét, mở mục
 đó trên web bằng tài khoản chủ workspace.
 
+`marketing inbox.reply` (`marketing_inbox_reply`) chỉ gửi phản hồi đầu tiên của
+một mục. Nếu mục đã có phản hồi, nó báo `INVALID_STATE`; hãy dùng `post.reply`
+với `idempotencyKey` mới để gửi thêm.
+
 ```sh
 thrd marketing post.reply --input '{"workspaceId":"workspace-id","accountId":"account-id","threadId":"123456","text":"Cảm ơn bạn!","idempotencyKey":"reply-1"}' --json
 ```
