@@ -405,6 +405,7 @@ Copyright (c) 2025 Pegasus Heavy Industries LLC
 
 ## Support
 
+- [Marketing workspace contract and fixtures](https://github.com/nampq11/thrd/blob/main/docs/MARKETING_CONTRACT.md)
 - 📚 [Threads API Documentation](https://developers.facebook.com/docs/threads)
 - 🐛 [Report Issues](https://github.com/nampq11/threads-mcp/issues)
 - 💬 [MCP Protocol Documentation](https://modelcontextprotocol.io/)

@@ -1,0 +1,317 @@
+{
+  "contractVersion": 1,
+  "workspace": {
+    "id": "ws_betterwithan",
+    "name": "Betterwithan",
+    "timeZone": "Asia/Ho_Chi_Minh"
+  },
+  "account": {
+    "workspaceId": "ws_betterwithan",
+    "accountId": "acct_betterwithan",
+    "threadsUserId": "17841400000000000",
+    "username": "betterwithan"
+  },
+  "campaign": {
+    "workspaceId": "ws_betterwithan",
+    "campaignId": "cmp_launch",
+    "campaignCode": "launch-vi",
+    "name": "Ra mắt Betterwithan"
+  },
+  "grants": [
+    {
+      "scope": "workspace",
+      "actorId": "agent_assistant",
+      "workspaceId": "ws_betterwithan",
+      "permissions": ["workspace.read"]
+    },
+    {
+      "scope": "account",
+      "actorId": "agent_assistant",
+      "workspaceId": "ws_betterwithan",
+      "accountId": "acct_betterwithan",
+      "permissions": ["draft.read", "draft.create", "draft.edit"]
+    },
+    {
+      "scope": "workspace",
+      "actorId": "user_marketer",
+      "workspaceId": "ws_betterwithan",
+      "permissions": ["workspace.read"]
+    },
+    {
+      "scope": "account",
+      "actorId": "user_marketer",
+      "workspaceId": "ws_betterwithan",
+      "accountId": "acct_betterwithan",
+      "permissions": ["draft.read", "draft.approve", "draft.schedule"]
+    },
+    {
+      "scope": "workspace",
+      "actorId": "worker_publisher",
+      "workspaceId": "ws_betterwithan",
+      "permissions": ["workspace.read"]
+    },
+    {
+      "scope": "account",
+      "actorId": "worker_publisher",
+      "workspaceId": "ws_betterwithan",
+      "accountId": "acct_betterwithan",
+      "permissions": ["post.publish"]
+    }
+  ],
+  "scenarios": {
+    "publish": {
+      "steps": [
+        {
+          "actorId": "agent_assistant",
+          "request": {
+            "operation": "draft.create",
+            "workspaceId": "ws_betterwithan",
+            "accountId": "acct_betterwithan",
+            "idempotencyKey": "create_intro_01",
+            "campaignId": "cmp_launch",
+            "content": {
+              "objective": "Mời người đọc bắt đầu cuộc trò chuyện",
+              "text": "Bạn có thể bắt đầu bằng cách viết điều đang nghĩ.",
+              "linkUrl": "https://betterwithan.example/",
+              "callToAction": "Trò chuyện với An"
+            }
+          },
+          "response": {
+            "ok": true,
+            "draft": {
+              "workspaceId": "ws_betterwithan",
+              "accountId": "acct_betterwithan",
+              "draftId": "draft_intro",
+              "campaignId": "cmp_launch",
+              "campaignCode": "launch-vi",
+              "postCode": "intro-01",
+              "revision": 1,
+              "contentRevision": 1,
+              "content": {
+                "objective": "Mời người đọc bắt đầu cuộc trò chuyện",
+                "text": "Bạn có thể bắt đầu bằng cách viết điều đang nghĩ.",
+                "linkUrl": "https://betterwithan.example/",
+                "callToAction": "Trò chuyện với An"
+              },
+              "status": "draft",
+              "approval": null
+            }
+          }
+        },
+        {
+          "actorId": "user_marketer",
+          "request": {
+            "operation": "draft.approve",
+            "workspaceId": "ws_betterwithan",
+            "accountId": "acct_betterwithan",
+            "idempotencyKey": "approve_intro_01",
+            "draftId": "draft_intro",
+            "expectedRevision": 1
+          },
+          "response": {
+            "ok": true,
+            "draft": {
+              "workspaceId": "ws_betterwithan",
+              "accountId": "acct_betterwithan",
+              "draftId": "draft_intro",
+              "campaignId": "cmp_launch",
+              "campaignCode": "launch-vi",
+              "postCode": "intro-01",
+              "revision": 2,
+              "contentRevision": 1,
+              "content": {
+                "objective": "Mời người đọc bắt đầu cuộc trò chuyện",
+                "text": "Bạn có thể bắt đầu bằng cách viết điều đang nghĩ.",
+                "linkUrl": "https://betterwithan.example/",
+                "callToAction": "Trò chuyện với An"
+              },
+              "status": "approved",
+              "approval": {
+                "actorId": "user_marketer",
+                "contentRevision": 1,
+                "approvedAt": "2027-01-11T08:00:00Z"
+              }
+            }
+          }
+        },
+        {
+          "actorId": "user_marketer",
+          "request": {
+            "operation": "draft.schedule",
+            "workspaceId": "ws_betterwithan",
+            "accountId": "acct_betterwithan",
+            "idempotencyKey": "schedule_intro_01",
+            "draftId": "draft_intro",
+            "expectedRevision": 2,
+            "schedule": {
+              "publishAt": "2027-01-12T13:00:00Z",
+              "timeZone": "Asia/Ho_Chi_Minh"
+            }
+          },
+          "response": {
+            "ok": true,
+            "draft": {
+              "workspaceId": "ws_betterwithan",
+              "accountId": "acct_betterwithan",
+              "draftId": "draft_intro",
+              "campaignId": "cmp_launch",
+              "campaignCode": "launch-vi",
+              "postCode": "intro-01",
+              "revision": 3,
+              "contentRevision": 1,
+              "content": {
+                "objective": "Mời người đọc bắt đầu cuộc trò chuyện",
+                "text": "Bạn có thể bắt đầu bằng cách viết điều đang nghĩ.",
+                "linkUrl": "https://betterwithan.example/",
+                "callToAction": "Trò chuyện với An"
+              },
+              "status": "scheduled",
+              "approval": {
+                "actorId": "user_marketer",
+                "contentRevision": 1,
+                "approvedAt": "2027-01-11T08:00:00Z"
+              },
+              "schedule": {
+                "publishAt": "2027-01-12T13:00:00Z",
+                "timeZone": "Asia/Ho_Chi_Minh"
+              }
+            }
+          }
+        },
+        {
+          "actorId": "worker_publisher",
+          "request": {
+            "operation": "post.publish",
+            "workspaceId": "ws_betterwithan",
+            "accountId": "acct_betterwithan",
+            "idempotencyKey": "publish_intro_01",
+            "draftId": "draft_intro",
+            "expectedRevision": 3
+          },
+          "response": {
+            "ok": true,
+            "draft": {
+              "workspaceId": "ws_betterwithan",
+              "accountId": "acct_betterwithan",
+              "draftId": "draft_intro",
+              "campaignId": "cmp_launch",
+              "campaignCode": "launch-vi",
+              "postCode": "intro-01",
+              "revision": 4,
+              "contentRevision": 1,
+              "content": {
+                "objective": "Mời người đọc bắt đầu cuộc trò chuyện",
+                "text": "Bạn có thể bắt đầu bằng cách viết điều đang nghĩ.",
+                "linkUrl": "https://betterwithan.example/",
+                "callToAction": "Trò chuyện với An"
+              },
+              "status": "published",
+              "approval": {
+                "actorId": "user_marketer",
+                "contentRevision": 1,
+                "approvedAt": "2027-01-11T08:00:00Z"
+              },
+              "schedule": {
+                "publishAt": "2027-01-12T13:00:00Z",
+                "timeZone": "Asia/Ho_Chi_Minh"
+              },
+              "publication": {
+                "threadsPostId": "18000000000000001",
+                "permalink": "https://www.threads.com/@betterwithan/post/Example01",
+                "publishedAt": "2027-01-12T13:00:02Z"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "editScheduledDraft": {
+      "initialDraft": {
+        "workspaceId": "ws_betterwithan",
+        "accountId": "acct_betterwithan",
+        "draftId": "draft_intro",
+        "campaignId": "cmp_launch",
+        "campaignCode": "launch-vi",
+        "postCode": "intro-01",
+        "revision": 3,
+        "contentRevision": 1,
+        "content": {
+          "objective": "Mời người đọc bắt đầu cuộc trò chuyện",
+          "text": "Bạn có thể bắt đầu bằng cách viết điều đang nghĩ.",
+          "linkUrl": "https://betterwithan.example/",
+          "callToAction": "Trò chuyện với An"
+        },
+        "status": "scheduled",
+        "approval": {
+          "actorId": "user_marketer",
+          "contentRevision": 1,
+          "approvedAt": "2027-01-11T08:00:00Z"
+        },
+        "schedule": {
+          "publishAt": "2027-01-12T13:00:00Z",
+          "timeZone": "Asia/Ho_Chi_Minh"
+        }
+      },
+      "steps": [
+        {
+          "actorId": "agent_assistant",
+          "request": {
+            "operation": "draft.edit",
+            "workspaceId": "ws_betterwithan",
+            "accountId": "acct_betterwithan",
+            "idempotencyKey": "edit_intro_01",
+            "draftId": "draft_intro",
+            "expectedRevision": 3,
+            "content": {
+              "objective": "Mời người đọc bắt đầu cuộc trò chuyện",
+              "text": "Điều gì khiến bạn suy nghĩ hôm nay?",
+              "linkUrl": "https://betterwithan.example/",
+              "callToAction": "Trò chuyện với An"
+            }
+          },
+          "response": {
+            "ok": true,
+            "draft": {
+              "workspaceId": "ws_betterwithan",
+              "accountId": "acct_betterwithan",
+              "draftId": "draft_intro",
+              "campaignId": "cmp_launch",
+              "campaignCode": "launch-vi",
+              "postCode": "intro-01",
+              "revision": 4,
+              "contentRevision": 2,
+              "content": {
+                "objective": "Mời người đọc bắt đầu cuộc trò chuyện",
+                "text": "Điều gì khiến bạn suy nghĩ hôm nay?",
+                "linkUrl": "https://betterwithan.example/",
+                "callToAction": "Trò chuyện với An"
+              },
+              "status": "draft",
+              "approval": null
+            }
+          }
+        },
+        {
+          "actorId": "user_marketer",
+          "request": {
+            "operation": "draft.approve",
+            "workspaceId": "ws_betterwithan",
+            "accountId": "acct_betterwithan",
+            "idempotencyKey": "stale_approve_intro_01",
+            "draftId": "draft_intro",
+            "expectedRevision": 3
+          },
+          "response": {
+            "ok": false,
+            "error": {
+              "code": "REVISION_CONFLICT",
+              "message": "The draft changed since it was loaded.",
+              "expectedRevision": 3,
+              "currentRevision": 4
+            }
+          }
+        }
+      ]
+    }
+  }
+}
