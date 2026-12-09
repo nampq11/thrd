@@ -14,6 +14,7 @@ import { ExperimentService } from './experiments.js';
 import { readMetaThreadMetrics } from './experiments-meta.js';
 import type { InboxSource } from './inbox-source.js';
 import { InboxService } from './inbox.js';
+import { publicationReport, type ReportScope } from './publication-report.js';
 import { ProfileService } from './profiles.js';
 import { MarketingReplies } from './replies.js';
 import { SchedulerService, type ScheduledPublisher } from './scheduler.js';
@@ -137,22 +138,7 @@ export function createMarketingApp(options: MarketingOptions) {
       case 'draft.cancelSchedule':
         return scheduler.mutate(actor.actorId, request);
       case 'report.read': {
-        if (!(await accounts.authorize(actor, workspaceId, request.accountId, 'report.read'))) {
-          return draftFailure('FORBIDDEN', 'Bạn không có quyền xem báo cáo cho tài khoản này.');
-        }
-        const report = await attribution.report(workspaceId, request.accountId);
-        if (!request.campaignId) return { ok: true as const, report };
-        const campaign = (await draftSection(store).read()).campaigns.find(
-          (item) => item.workspaceId === workspaceId && item.campaignId === request.campaignId
-        );
-        if (!campaign) return draftFailure('NOT_FOUND', 'Không tìm thấy chiến dịch.');
-        return {
-          ok: true as const,
-          report: {
-            ...report,
-            posts: report.posts.filter((row) => row.campaignCode === campaign.campaignCode),
-          },
-        };
+        return readReport(actor, request);
       }
       case 'experiment.report': {
         if (!(await accounts.authorize(actor, workspaceId, request.accountId, 'report.read'))) {
@@ -172,6 +158,36 @@ export function createMarketingApp(options: MarketingOptions) {
       default:
         return inbox.execute(actor, request);
     }
+  }
+
+  async function readReport(actor: MarketingActor, request: ReportScope) {
+    const { workspaceId, accountId, campaignId } = request;
+    if (!(await accounts.authorize(actor, workspaceId, accountId, 'report.read'))) {
+      return draftFailure('FORBIDDEN', 'Bạn không có quyền xem báo cáo cho tài khoản này.');
+    }
+    const section = await draftSection(store).read();
+    const campaign = campaignId
+      ? section.campaigns.find(
+          (item) => item.workspaceId === workspaceId && item.campaignId === campaignId
+        )
+      : undefined;
+    if (campaignId && !campaign) return draftFailure('NOT_FOUND', 'Không tìm thấy chiến dịch.');
+    const measured = await attribution.report(workspaceId, accountId);
+    const publishing = publicationReport(
+      section,
+      { workspaceId, accountId, campaignId: campaign?.campaignId },
+      (options.now?.() ?? new Date()).getTime()
+    );
+    return {
+      ok: true as const,
+      report: {
+        ...measured,
+        posts: measured.posts
+          .filter((row) => !campaign || row.campaignCode === campaign.campaignCode)
+          .map((row) => ({ ...row, publication: publishing.posts.get(row.draftId) ?? null })),
+        publishing: publishing.summary,
+      },
+    };
   }
 
   async function resolvePublication(
@@ -231,6 +247,7 @@ export function createMarketingApp(options: MarketingOptions) {
     experiments,
     scheduler,
     execute,
+    readReport,
     resolvePublication,
     runWorker,
     oauthConfigured: Boolean(options.oauth),

@@ -311,8 +311,9 @@ it.each(['CLI', 'MCP'] as const)(
         expect(await call('report_read', reportInput)).toEqual(report);
         expect(report.report).toMatchObject({
           status: 'connected',
+          publishing: { due: 0, onTime: 0, withinMinutes: 5 },
           posts: expect.arrayContaining([
-            {
+            expect.objectContaining({
               draftId,
               campaignCode,
               postCode,
@@ -320,7 +321,15 @@ it.each(['CLI', 'MCP'] as const)(
               openAppClicks: 1,
               firstMessages: 1,
               firstMessagesPer100Arrivals: 100,
-            },
+              publication: {
+                status: 'pending',
+                scheduledAt: '2026-12-09T13:00:00.000Z',
+                timeZone: 'Asia/Ho_Chi_Minh',
+                publishedAt: null,
+                onTime: null,
+                reason: null,
+              },
+            }),
           ]),
         });
         expect(await (await web(reportPath)).text()).toContain(

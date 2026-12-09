@@ -54,7 +54,9 @@ khóa idempotency mới.
 
 Dùng URL theo dõi trong bản nháp trước khi duyệt. **Dùng URL theo dõi** cập nhật
 cả trường liên kết và các bản sao của cùng URL trong nội dung bài. Bảng báo cáo phân biệt phiên
-đến, lượt mở app và lần gửi tin đầu thành công.
+đến, lượt mở app và lần gửi tin đầu thành công, rồi ghi giờ hẹn, giờ đăng và lỗi của từng bài.
+Bài đăng trong vòng 5 phút sau giờ hẹn tính là đúng giờ, chia cho số bài đến hạn và chưa hủy.
+`report.read` trả cùng số liệu trong `publication` của từng bài và `publishing`.
 [Hợp đồng Betterwithan](BETTERWITHAN_ATTRIBUTION.md) · [Kịch bản nghiệm thu và pilot](MARKETING_PILOT.md)
 
 ## Hôm nay, hộp thư và thử nghiệm

@@ -25,6 +25,7 @@ import {
   setSession,
 } from './http.js';
 import { handleInboxPage } from './inbox-web.js';
+import type { PostPublication } from './publication-report.js';
 import {
   accountPath,
   escapeHtml as e,
@@ -36,7 +37,11 @@ import {
 } from './page.js';
 import { parseProfileForm, renderProfileForm, renderProfileStartForm } from './profile-form.js';
 import { ProfileError, reviewProfile } from './profiles.js';
-import { requiresPublicationReference, resolveLocalPublishAt } from './scheduler.js';
+import {
+  requiresPublicationReference,
+  resolveLocalPublishAt,
+  type JobReason,
+} from './scheduler.js';
 import { renderTodayDemo, renderTodayPage } from './today.js';
 
 const byCode: Record<string, number> = {
@@ -94,6 +99,23 @@ const jobLabels = {
   failed: 'Đăng thất bại',
   published: 'Đã đăng',
   canceled: 'Đã hủy',
+};
+const reasonLabels: Record<JobReason, string> = {
+  draft_changed: 'Bản nháp đã thay đổi',
+  credentials_unavailable: 'Cần kết nối lại tài khoản',
+  quota_reached: 'Hết hạn mức đăng',
+  container_processing: 'Threads đang xử lý tệp',
+  container_unavailable: 'Tệp không dùng được',
+  confirmed_unpublished: 'Đã xác nhận chưa đăng',
+  published_id_unknown: 'Chưa biết ID bài đã đăng',
+  unexpected_published_container: 'Threads báo bài đã đăng sẵn',
+  publish_outcome_unknown: 'Chưa rõ kết quả đăng',
+  publication_id_mismatch: 'ID bài không khớp',
+  missing_container_id: 'Thiếu ID bài chờ đăng',
+  invalid_content: 'Nội dung không hợp lệ',
+  unavailable: 'Threads không phản hồi',
+  manually_confirmed_publication: 'Chủ workspace xác nhận đã đăng',
+  manually_confirmed_unpublished: 'Chủ workspace xác nhận chưa đăng',
 };
 const defaultGrants: MarketingPermission[] = ['draft.read', 'draft.create', 'draft.edit'];
 
@@ -365,22 +387,20 @@ async function accountPage(
     return;
   }
   if (route === 'report' && !draftId && !form) {
-    if (!(await app.accounts.authorize(actor, workspaceId, accountId, 'report.read'))) {
-      throw new HttpError(403, 'Bạn không có quyền xem báo cáo cho tài khoản này.');
-    }
-    const report = await app.attribution.report(workspaceId, accountId);
+    const { report } = check(await app.readReport(actor, scope));
     const count = (value: number | null) =>
       value === null
         ? '—'
         : e(new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(value));
     const rows = report.posts.map(
       (row) =>
-        `<tr><td><a href="${base}/drafts/${e(row.draftId)}">${e(row.postCode)}</a></td><td>${count(row.arrivals)}</td><td>${count(row.openAppClicks)}</td><td>${count(row.firstMessages)}</td><td>${count(row.firstMessagesPer100Arrivals)}</td></tr>`
+        `<tr><td><a href="${base}/drafts/${e(row.draftId)}">${e(row.postCode)}</a></td><td>${count(row.arrivals)}</td><td>${count(row.openAppClicks)}</td><td>${count(row.firstMessages)}</td><td>${count(row.firstMessagesPer100Arrivals)}</td>${publicationCells(row.publication)}</tr>`
     );
+    const { due, onTime, withinMinutes } = report.publishing;
     html(
       res,
       'Kết quả theo bài',
-      `${nav}<p>${report.status === 'connected' ? 'Đã kết nối' : 'Chưa kết nối đo lường'}</p>${rows.length ? `<div class="table"><table><thead><tr><th>Mã bài</th><th>Phiên đến</th><th>Lượt mở ứng dụng</th><th>Lần gửi tin đầu</th><th>Lần gửi đầu / 100 phiên đến</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '<p>Chưa có bài trong báo cáo.</p>'}`,
+      `${nav}<p>${report.status === 'connected' ? 'Đã kết nối' : 'Chưa kết nối đo lường'}</p><p>${due ? `Đăng đúng giờ: ${onTime}/${due} bài đến hạn (trong vòng ${withinMinutes} phút sau giờ hẹn).` : 'Chưa có bài đến hạn để tính tỷ lệ đăng đúng giờ.'}</p>${rows.length ? `<div class="table"><table><thead><tr><th>Mã bài</th><th>Phiên đến</th><th>Lượt mở ứng dụng</th><th>Lần gửi tin đầu</th><th>Lần gửi đầu / 100 phiên đến</th><th>Giờ hẹn</th><th>Giờ đăng</th><th>Đúng giờ</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '<p>Chưa có bài trong báo cáo.</p>'}`,
       csrf
     );
     return;
@@ -592,6 +612,25 @@ async function accountPage(
     }${canEdit && !reviewJob ? `<section><h2>Sửa bản nháp</h2>${renderDraftForm({ action, csrf, campaigns, profiles, draft })}</section>` : ''}`,
     csrf
   );
+}
+
+function publicationCells(publication: PostPublication | null): string {
+  if (!publication) return '<td>—</td><td>—</td><td>—</td>';
+  const scheduledAt = Date.parse(publication.scheduledAt);
+  const publishedAt = publication.publishedAt ? Date.parse(publication.publishedAt) : null;
+  const result =
+    publishedAt === null
+      ? '—'
+      : publication.onTime
+        ? 'Đúng giờ'
+        : `Trễ ${Math.ceil((publishedAt - scheduledAt) / 60_000)} phút`;
+  // Until Threads confirms the post, the second cell explains where the schedule stands.
+  const actual = publication.publishedAt
+    ? formatLocalTime(publication.publishedAt, publication.timeZone)
+    : [jobLabels[publication.status], publication.reason && reasonLabels[publication.reason]]
+        .filter(Boolean)
+        .join(' · ');
+  return `<td>${e(formatLocalTime(publication.scheduledAt, publication.timeZone))}</td><td>${e(actual)}</td><td>${result}</td>`;
 }
 
 function safeLink(url: string, title: string): string {

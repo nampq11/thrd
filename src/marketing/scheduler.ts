@@ -71,7 +71,33 @@ type JobStatus =
   | 'published'
   | 'canceled';
 
-type HistoryEntry = { at: string; status: JobStatus; reason?: string; actorId?: string };
+/**
+ * Why a job reached its current state. Owners read these, so the web labels every value; the
+ * closed list makes a new reason fail to compile until it has a label.
+ */
+export type JobReason =
+  | 'draft_changed'
+  | 'credentials_unavailable'
+  | 'quota_reached'
+  | 'container_processing'
+  | 'container_unavailable'
+  | 'confirmed_unpublished'
+  | 'published_id_unknown'
+  | 'unexpected_published_container'
+  | 'publish_outcome_unknown'
+  | 'publication_id_mismatch'
+  | 'missing_container_id'
+  | 'invalid_content'
+  | 'unavailable'
+  | 'manually_confirmed_publication'
+  | 'manually_confirmed_unpublished';
+
+type HistoryEntry = {
+  at: string;
+  status: JobStatus;
+  reason?: JobReason;
+  actorId?: string;
+};
 
 export interface ScheduledJob extends DraftScope {
   jobId: string;
@@ -126,7 +152,7 @@ export interface SchedulerOptions {
 
 const terminalStatuses = new Set<JobStatus>(['needs_review', 'failed', 'published', 'canceled']);
 
-function recordStatus(job: ScheduledJob, status: JobStatus, at: number, reason?: string) {
+function recordStatus(job: ScheduledJob, status: JobStatus, at: number, reason?: JobReason) {
   job.status = status;
   const last = job.history.at(-1);
   if (last?.status !== status || last.reason !== reason) {
@@ -613,7 +639,7 @@ export class SchedulerService {
   private async defer(
     claim: Claim,
     status: 'reconnecting' | 'retrying',
-    reason: string,
+    reason: JobReason,
     delay = this.retryMs
   ) {
     await this.updateClaim(claim, (job, _draft, _state, now) => {
@@ -623,7 +649,7 @@ export class SchedulerService {
     });
   }
 
-  private async resetContainer(claim: Claim, reason: string) {
+  private async resetContainer(claim: Claim, reason: JobReason) {
     await this.updateClaim(claim, (job, _draft, _state, now) => {
       delete job.containerId;
       delete job.dispatchStarted;
@@ -632,7 +658,7 @@ export class SchedulerService {
     });
   }
 
-  private async review(claim: Claim, reason: string) {
+  private async review(claim: Claim, reason: JobReason) {
     await this.updateClaim(claim, (job, _draft, _state, now) => {
       job.dispatchStarted = true;
       recordStatus(job, 'needs_review', now, reason);
@@ -655,7 +681,7 @@ export class SchedulerService {
     });
   }
 
-  private recordFailure(job: ScheduledJob, now: number, reason: string) {
+  private recordFailure(job: ScheduledJob, now: number, reason: JobReason) {
     job.failures++;
     const exhausted = job.failures >= 8;
     const status = exhausted ? (job.dispatchStarted ? 'needs_review' : 'failed') : 'retrying';

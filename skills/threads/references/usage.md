@@ -26,7 +26,7 @@ Mở **Kết nối trợ lý** trong workspace để lấy URL dịch vụ, mã 
 
 3. Đọc lại bằng `marketing draft.read` hoặc `marketing_draft_read` sau khi người dùng sửa trên web. Cho người dùng xem tài khoản, nội dung và giờ đăng. Khi có xác nhận và quyền tương ứng, dùng `draft.approve` hoặc `marketing_draft_approve` với `expectedRevision` của bản đã xem. Hẹn bằng `draft.schedule` hoặc `marketing_draft_schedule` với revision mới sau khi duyệt. Ví dụ, 20:00 tại Việt Nam ngày 12/01/2027 là `{"publishAt":"2027-01-12T13:00:00Z","timeZone":"Asia/Ho_Chi_Minh"}`. Dùng `draft.cancelSchedule` hoặc `marketing_draft_cancel_schedule` với revision hiện tại để hủy lịch khi được yêu cầu.
 
-4. Đọc báo cáo bằng `marketing report.read` hoặc `marketing_report_read`. Có thể thêm `campaignId` để xem một chiến dịch. Với các lệnh marketing, kiểm tra `ok` trong JSON. Khi gặp `REVISION_CONFLICT`, đọc lại và xác nhận phiên bản mới trước khi thử một thay đổi khác. Khi gặp `FORBIDDEN`, kiểm tra lại quyền trong workspace.
+4. Đọc báo cáo bằng `marketing report.read` hoặc `marketing_report_read`. Có thể thêm `campaignId` để xem một chiến dịch. `publication` của từng bài ghi giờ hẹn, giờ đăng và lỗi; `publishing` đếm số bài đăng trong vòng 5 phút sau giờ hẹn trên số bài đến hạn. Với các lệnh marketing, kiểm tra `ok` trong JSON. Khi gặp `REVISION_CONFLICT`, đọc lại và xác nhận phiên bản mới trước khi thử một thay đổi khác. Khi gặp `FORBIDDEN`, kiểm tra lại quyền trong workspace.
 
 5. Liệt kê thử nghiệm cách viết bằng `marketing experiment.report` hoặc
    `marketing_experiment_report` với `workspaceId` và `accountId`. Thêm
