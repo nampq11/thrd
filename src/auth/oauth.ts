@@ -1,5 +1,7 @@
 import axios, { AxiosInstance } from 'axios';
 import { z } from 'zod';
+import { describeGraphFailure } from '../graph-error.js';
+import type { TokenStore } from './token-store.js';
 
 // OAuth Response Schemas
 export const OAuthTokenResponseSchema = z.object({
@@ -9,16 +11,12 @@ export const OAuthTokenResponseSchema = z.object({
 });
 
 export const LongLivedTokenResponseSchema = z.object({
-  access_token: z.string(),
+  access_token: z.string().min(1),
   token_type: z.string(),
-  expires_in: z.number(),
+  expires_in: z.number().int().positive(),
 });
 
-export const RefreshTokenResponseSchema = z.object({
-  access_token: z.string(),
-  token_type: z.string(),
-  expires_in: z.number(),
-});
+export const RefreshTokenResponseSchema = LongLivedTokenResponseSchema;
 
 export type OAuthTokenResponse = z.infer<typeof OAuthTokenResponseSchema>;
 export type LongLivedTokenResponse = z.infer<typeof LongLivedTokenResponseSchema>;
@@ -166,15 +164,15 @@ export class ThreadsOAuth {
  */
 export interface StoredToken {
   accessToken: string;
-  expiresAt: number; // Unix timestamp
+  expiresAt: number; // Unix timestamp in milliseconds
   userId: string;
 }
 
 export function describeOAuthFailure(action: string, error: unknown): string {
   if (axios.isAxiosError(error)) {
-    const status = error.response?.status;
-    return status
-      ? `${action} (Threads API HTTP ${status})`
+    const response = error.response;
+    return response
+      ? describeGraphFailure(action, response.status, response.data)
       : `${action} (no response from Threads API)`;
   }
   return error instanceof Error ? `${action}: ${error.message}` : action;
@@ -183,11 +181,12 @@ export function describeOAuthFailure(action: string, error: unknown): string {
 export class TokenManager {
   private oauth: ThreadsOAuth;
   private token: StoredToken | null = null;
+  private pendingRefresh: Promise<StoredToken> | null = null;
   private refreshBuffer = 7 * 24 * 60 * 60 * 1000; // 7 days before expiry
 
   constructor(
     oauth: ThreadsOAuth,
-    private readonly persist?: (previous: StoredToken, updated: StoredToken) => Promise<void>
+    private readonly store?: Pick<TokenStore, 'loadForUser' | 'saveRefresh'>
   ) {
     this.oauth = oauth;
   }
@@ -211,11 +210,17 @@ export class TokenManager {
     const now = Date.now();
     const timeUntilExpiry = this.token.expiresAt - now;
 
-    if (timeUntilExpiry < this.refreshBuffer) {
-      await this.refreshToken();
-    }
+    if (timeUntilExpiry >= this.refreshBuffer) return this.token.accessToken;
 
-    return this.token.accessToken;
+    this.pendingRefresh ??= this.refreshToken(this.token)
+      .then((token) => {
+        this.token = token;
+        return token;
+      })
+      .finally(() => {
+        this.pendingRefresh = null;
+      });
+    return (await this.pendingRefresh).accessToken;
   }
 
   /**
@@ -241,17 +246,32 @@ export class TokenManager {
   /**
    * Refresh the current token
    */
-  private async refreshToken(): Promise<void> {
-    const previous = this.token;
-    if (!previous) {
-      throw new Error('No token to refresh');
+  private async refreshToken(cached: StoredToken): Promise<StoredToken> {
+    const previous = this.store ? await this.store.loadForUser(cached.userId) : cached;
+    if (previous.expiresAt - Date.now() >= this.refreshBuffer) return previous;
+    if (previous.expiresAt <= Date.now()) {
+      throw new Error('The OAuth session expired. Run `threads-mcp auth login`.');
     }
 
     let refreshed: RefreshTokenResponse;
     try {
       refreshed = await this.oauth.refreshLongLivedToken(previous.accessToken);
     } catch (error) {
-      throw new Error(describeOAuthFailure('Could not refresh OAuth token', error));
+      // A peer may have rotated this same account's token while the request was in flight.
+      // Only recover from a transport/API failure and only with a proven, newer saved session.
+      if (this.store && axios.isAxiosError(error)) {
+        const winner = await this.store.loadForUser(previous.userId);
+        if (
+          winner.expiresAt > Date.now() &&
+          (winner.accessToken !== previous.accessToken || winner.expiresAt !== previous.expiresAt)
+        ) {
+          return winner;
+        }
+      }
+      // An Axios request failure can carry the token-bearing URL; report safe details only.
+      throw new Error(describeOAuthFailure('Could not refresh OAuth token', error), {
+        cause: error,
+      });
     }
 
     const token: StoredToken = {
@@ -259,8 +279,11 @@ export class TokenManager {
       expiresAt: Date.now() + refreshed.expires_in * 1000,
       userId: previous.userId,
     };
-    await this.persist?.(previous, token);
-    this.token = token;
+    const saved = this.store ? await this.store.saveRefresh(previous, token) : token;
+    if (saved.expiresAt <= Date.now()) {
+      throw new Error('The refreshed OAuth session is expired. Run `threads-mcp auth login`.');
+    }
+    return saved;
   }
 
   /**

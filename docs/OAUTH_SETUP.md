@@ -160,6 +160,8 @@ If you already have a token, use `THREADS_ACCESS_TOKEN` and `THREADS_USER_ID` in
 
 Both modes use `~/.threads-mcp/app-<app-id>/.threads-token.json` by default. Set `THREADS_TOKEN_PATH` to the same absolute file path in both environments to override it. Older project-local tokens aren't reused; run `auth login` once to populate the new store. Keep token files out of version control.
 
+If the token path contains invalid or older-format data, login fails without replacing it. Move the file aside or choose a different `THREADS_TOKEN_PATH` before signing in.
+
 Use a separate path for each account or Meta app. Stop the MCP server before signing in to a different account on the same path, then restart it so it picks up the new account.
 
 ### Automatic Token Refresh
@@ -206,7 +208,7 @@ The server requests these OAuth scopes by default:
 
 ### "OAuth token store is locked"
 
-Retry after the other login or refresh finishes. If a process was interrupted during a write, only remove the reported `.lock` file after stopping all CLI and MCP processes using that token file.
+Use the same local store from CLI and MCP on the same machine and process namespace. A later writer reclaims locks whose owner PID no longer exists. If the OS has reused the PID, or the lock predates owner tracking, remove it only after stopping all processes using that store.
 
 ### Token not refreshing automatically
 

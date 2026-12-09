@@ -339,7 +339,7 @@ Open your Claude Desktop config file:
 • <strong>Windows:</strong> %APPDATA%\Claude\claude_desktop_config.json
 • <strong>Linux:</strong> ~/.config/Claude/claude_desktop_config.json
 
-Add this configuration with your App ID and Secret from Step 1:</div>
+Use the <a href="https://github.com/nampq11/threads-mcp/blob/main/docs/OAUTH_SETUP.md#step-5-configure-claude-desktop" class="thread-link">complete Claude Desktop configuration</a>. Set the hostname you registered and use absolute paths to the matching TLS certificate and key:</div>
                         <div class="thread-code">
                             <pre><code><span class="code-punctuation">{</span>
   <span class="code-string">"mcpServers"</span><span class="code-punctuation">:</span> <span class="code-punctuation">{</span>
@@ -348,7 +348,10 @@ Add this configuration with your App ID and Secret from Step 1:</div>
       <span class="code-string">"args"</span><span class="code-punctuation">:</span> <span class="code-punctuation">[</span><span class="code-string">"-y"</span><span class="code-punctuation">,</span> <span class="code-string">"@pegasusheavy/threads-mcp"</span><span class="code-punctuation">]</span><span class="code-punctuation">,</span>
       <span class="code-string">"env"</span><span class="code-punctuation">:</span> <span class="code-punctuation">{</span>
         <span class="code-string">"THREADS_APP_ID"</span><span class="code-punctuation">:</span> <span class="code-string">"your-app-id-here"</span><span class="code-punctuation">,</span>
-        <span class="code-string">"THREADS_APP_SECRET"</span><span class="code-punctuation">:</span> <span class="code-string">"your-app-secret-here"</span>
+        <span class="code-string">"THREADS_APP_SECRET"</span><span class="code-punctuation">:</span> <span class="code-string">"your-app-secret-here"</span><span class="code-punctuation">,</span>
+        <span class="code-string">"THREADS_OAUTH_HOST"</span><span class="code-punctuation">:</span> <span class="code-string">"threads-mcp.meta"</span><span class="code-punctuation">,</span>
+        <span class="code-string">"THREADS_TLS_CERT"</span><span class="code-punctuation">:</span> <span class="code-string">"/absolute/path/to/threads-mcp.meta.pem"</span><span class="code-punctuation">,</span>
+        <span class="code-string">"THREADS_TLS_KEY"</span><span class="code-punctuation">:</span> <span class="code-string">"/absolute/path/to/threads-mcp.meta-key.pem"</span>
       <span class="code-punctuation">}</span>
     <span class="code-punctuation">}</span>
   <span class="code-punctuation">}</span>

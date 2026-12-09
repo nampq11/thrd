@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
-import { runCli, UsageError } from './cli.js';
-import { ThreadsAPIError } from './client/threads-client.js';
+import { describeCliFailure, runCli, UsageError } from './cli.js';
 import { ThreadsMCPServer } from './server.js';
 import { ThreadsSession } from './session.js';
 
@@ -23,13 +22,7 @@ main(process.argv.slice(2)).catch((error: unknown) => {
     console.error(`${error.message} Run \`threads-mcp --help\`.`);
     process.exitCode = 2;
   } else {
-    const message =
-      error instanceof ThreadsAPIError && error.statusCode
-        ? `Threads API request failed (HTTP ${error.statusCode}).`
-        : error instanceof Error
-          ? error.message
-          : 'Unexpected Threads error.';
-    console.error(message);
+    console.error(describeCliFailure(error));
     process.exitCode = 1;
   }
 });

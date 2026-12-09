@@ -5,7 +5,10 @@
   "type": "module",
   "main": "dist/index.js",
   "files": [
-    "dist/",
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map",
     "skills/threads/SKILL.md"
   ],
   "bin": {
@@ -21,7 +24,9 @@
     "lint:fix": "eslint src --ext .ts --fix",
     "format": "prettier --write \"src/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\"",
-    "prepare": "husky"
+    "prepare": "husky",
+    "check:package": "node scripts/check-package.mjs",
+    "prepublishOnly": "pnpm build && pnpm check:package"
   },
   "keywords": [
     "mcp",

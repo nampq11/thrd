@@ -94,7 +94,8 @@ async function openUrlInSystemBrowser(url: string): Promise<void> {
       await execAsync(`xdg-open "${url}"`);
     }
   } catch {
-    // Browser opening failed, user will need to copy URL manually
+    // A missing desktop opener is recoverable: the authorization URL is already on stderr.
+    console.error('Could not open the browser automatically. Use the sign-in URL above.');
   }
 }
 
@@ -146,8 +147,8 @@ export class OAuthServer {
    */
   async authenticate({ reuse = true } = {}): Promise<StoredToken> {
     // Check if we have a valid token already
-    const existingToken = reuse ? await this.tokens.load() : null;
-    if (existingToken && this.isTokenValid(existingToken)) {
+    const existingToken = await this.tokens.load();
+    if (reuse && existingToken && this.isTokenValid(existingToken)) {
       console.error('✅ Found existing valid token - authentication complete!');
       console.error(`   Token expires: ${new Date(existingToken.expiresAt).toLocaleString()}`);
       return existingToken;
@@ -280,8 +281,10 @@ export class OAuthServer {
       ]);
       return { cert, key };
     } catch (error) {
+      // TLS configuration is required to start the callback; do not fall back to HTTP.
       throw new Error(
-        `Failed to load TLS files for the OAuth callback server: ${toError(error).message}`
+        `Failed to load TLS files for the OAuth callback server: ${toError(error).message}`,
+        { cause: error }
       );
     }
   }
@@ -291,9 +294,7 @@ export class OAuthServer {
    */
   async getTokenManager({ interactive = true } = {}): Promise<TokenManager> {
     const token = interactive ? await this.authenticate() : await this.requireSavedToken();
-    const tokenManager = new TokenManager(this.oauth, (previous, updated) =>
-      this.tokens.saveRefresh(previous, updated)
-    );
+    const tokenManager = new TokenManager(this.oauth, this.tokens);
     tokenManager.setToken(token);
     return tokenManager;
   }
@@ -379,10 +380,11 @@ export class OAuthServer {
         this.settle({ token });
       } catch (error) {
         if (this.server !== callbackServer) return;
+        // Translate exchange or disk failures for the browser and CLI without dumping Axios data.
         const message = describeOAuthFailure('Could not complete OAuth login', error);
         res.writeHead(500, { 'Content-Type': 'text/html' });
         res.end(this.getErrorPage(message));
-        this.settle({ error: new Error(message) });
+        this.settle({ error: new Error(message, { cause: error }) });
       }
     } else {
       res.writeHead(404, { 'Content-Type': 'text/plain' });

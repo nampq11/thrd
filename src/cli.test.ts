@@ -1,9 +1,9 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
-import axios, { type AxiosRequestConfig } from 'axios';
+import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { runCli } from './cli.js';
+import { describeCliFailure, runCli } from './cli.js';
 import { ThreadsMCPServer } from './server.js';
 import { ThreadsSession } from './session.js';
 
@@ -31,12 +31,12 @@ const graphResponses = new Map<string, unknown>([
   ['/123/threads_publish', published],
 ]);
 const requests: Pick<AxiosRequestConfig, 'method' | 'url' | 'params'>[] = [];
+const createAxios = axios.create.bind(axios);
 
 beforeEach(() => {
   requests.length = 0;
-  const create = axios.create.bind(axios);
   vi.spyOn(axios, 'create').mockImplementation((config) =>
-    create({
+    createAxios({
       ...config,
       adapter: async (request) => {
         const { method, url, params } = request;
@@ -200,3 +200,25 @@ it.each(['', '  '])(
     expect(requests).toEqual([]);
   }
 );
+
+it('prints the Meta authentication code and login hint without exposing the response body', async () => {
+  vi.mocked(axios.create).mockImplementationOnce((config) =>
+    createAxios({
+      ...config,
+      adapter: async (request) => {
+        throw new AxiosError('Bad request', 'ERR_BAD_REQUEST', request, undefined, {
+          config: request,
+          status: 400,
+          statusText: 'Bad Request',
+          headers: {},
+          data: { error: { code: 190, message: 'sensitive response payload' } },
+        });
+      },
+    })
+  );
+
+  const message = await runCli(['profile', '--json'], session).catch(describeCliFailure);
+  expect(message).toContain('HTTP 400, Meta code 190');
+  expect(message).toContain('threads-mcp auth login');
+  expect(message).not.toContain('sensitive response payload');
+});

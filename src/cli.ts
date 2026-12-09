@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { ThreadsAPIError } from './client/threads-client.js';
+import { describeGraphFailure } from './graph-error.js';
 import { operations } from './operations.js';
 import type { ThreadsSession } from './session.js';
 
@@ -6,6 +8,13 @@ type Operation = (typeof operations)[number];
 type InputProperty = Operation['tool']['inputSchema']['properties'][string];
 
 export class UsageError extends Error {}
+
+export function describeCliFailure(error: unknown): string {
+  if (error instanceof ThreadsAPIError && error.statusCode !== undefined) {
+    return describeGraphFailure('Threads API request failed', error.statusCode, error.response);
+  }
+  return error instanceof Error ? error.message : 'Unexpected Threads error.';
+}
 
 function optionName(field: string): string {
   return `--${field.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;

@@ -5,6 +5,7 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import * as http from 'http';
 import * as https from 'https';
+import { AxiosError } from 'axios';
 import { OAuthServer, parseOAuthServerConfig } from '../oauth-server';
 import { ThreadsOAuth } from '../oauth';
 import { TokenStore } from '../token-store';
@@ -236,6 +237,48 @@ describe('OAuthServer', () => {
     await expect(fs.access(tokenStorePath)).rejects.toThrow();
   });
 
+  it('does not overwrite an invalid token file or open authorization for it', async () => {
+    const original = 'not a token file';
+    await fs.writeFile(tokenStorePath, original);
+    const store = new TokenStore('app-id', tokenStorePath);
+    await expect(
+      store.saveLogin({ accessToken: 'new-token', userId: '123', expiresAt: Date.now() + 60_000 })
+    ).rejects.toMatchObject({ code: 'INVALID_TOKEN_FILE' });
+    server = new OAuthServer({ appId: 'app-id', appSecret: 'secret', tokenStorePath, openBrowser });
+    await expect(server.authenticate({ reuse: false })).rejects.toMatchObject({
+      code: 'INVALID_TOKEN_FILE',
+    });
+    expect(openBrowser).not.toHaveBeenCalled();
+    await expect(fs.readFile(tokenStorePath, 'utf-8')).resolves.toBe(original);
+  });
+
+  it('keeps a valid session when Meta supplies a negative login lifetime', async () => {
+    const port = await getFreePort();
+    const store = new TokenStore('app-id', tokenStorePath);
+    const current = { accessToken: 'current-token', userId: '123', expiresAt: Date.now() + 60_000 };
+    await store.saveLogin(current);
+    vi.mocked(ThreadsOAuth.prototype.completeOAuthFlow).mockResolvedValueOnce({
+      accessToken: 'unusable-token',
+      userId: '123',
+      expiresIn: -5,
+    });
+    server = new OAuthServer({
+      appId: 'app-id',
+      appSecret: 'secret',
+      tokenStorePath,
+      openBrowser,
+      port,
+    });
+    const auth = expect(server.authenticate({ reuse: false })).rejects.toThrow(/expired/);
+    await waitForServer(port, false);
+    const state = new URL(openBrowser.mock.calls[0][0]).searchParams.get('state');
+    expect((await request(port, `/callback?code=auth-code&state=${state}`, false)).statusCode).toBe(
+      500
+    );
+    await auth;
+    await expect(store.load()).resolves.toEqual(current);
+  });
+
   it('persists an automatic refresh for the next process without starting a callback', async () => {
     const config = { appId: 'app-id', appSecret: 'app-secret', tokenStorePath, openBrowser };
     await fs.writeFile(
@@ -254,7 +297,9 @@ describe('OAuthServer', () => {
     });
 
     const first = await new OAuthServer(config).getTokenManager({ interactive: false });
+    const cached = await new OAuthServer(config).getTokenManager({ interactive: false });
     await expect(first.getToken()).resolves.toBe('new-token');
+    await expect(cached.getToken()).resolves.toBe('new-token');
     const next = await new OAuthServer(config).getTokenManager({ interactive: false });
     await expect(next.getToken()).resolves.toBe('new-token');
 
@@ -288,45 +333,60 @@ describe('OAuthServer', () => {
     });
   });
 
-  it('keeps a newer login when an earlier refresh completes late', async () => {
-    const port = await getFreePort();
-    const config = { appId: 'app-id', appSecret: 'secret', tokenStorePath, openBrowser, port };
-    await fs.writeFile(
-      tokenStorePath,
-      JSON.stringify({
-        appId: 'app-id',
-        accessToken: 'old-token',
+  it.each([false, true])(
+    'uses the token from a newer login when an earlier refresh finishes (fails: %s)',
+    async (refreshFails) => {
+      const port = await getFreePort();
+      const config = { appId: 'app-id', appSecret: 'secret', tokenStorePath, openBrowser, port };
+      await fs.writeFile(
+        tokenStorePath,
+        JSON.stringify({
+          appId: 'app-id',
+          accessToken: 'old-token',
+          userId: '123',
+          expiresAt: Date.now() + 60_000,
+        })
+      );
+      let finishRefresh: () => void = () => undefined;
+      let startRefresh: () => void = () => undefined;
+      const started = new Promise<void>((resolve) => {
+        startRefresh = resolve;
+      });
+      const refresh = new Promise<void>((resolve) => {
+        finishRefresh = resolve;
+      });
+      vi.spyOn(ThreadsOAuth.prototype, 'refreshLongLivedToken').mockImplementation(async () => {
+        startRefresh();
+        await refresh;
+        if (refreshFails) throw new AxiosError('Old token was rotated');
+        return { access_token: 'refreshed-old-token', expires_in: 5_184_000, token_type: 'bearer' };
+      });
+
+      const first = await new OAuthServer(config).getTokenManager({ interactive: false });
+      const token = first.getToken();
+      vi.mocked(ThreadsOAuth.prototype.completeOAuthFlow).mockResolvedValueOnce({
+        accessToken: 'long-lived-token',
         userId: '123',
-        expiresAt: Date.now() + 60_000,
-      })
-    );
-    let finishRefresh: () => void = () => undefined;
-    const refresh = new Promise<void>((resolve) => {
-      finishRefresh = resolve;
-    });
-    vi.spyOn(ThreadsOAuth.prototype, 'refreshLongLivedToken').mockImplementation(async () => {
-      await refresh;
-      return { access_token: 'refreshed-old-token', expires_in: 5_184_000, token_type: 'bearer' };
-    });
+        expiresIn: 5_184_000,
+      });
+      server = new OAuthServer(config);
+      try {
+        await started;
+        const login = server.authenticate({ reuse: false });
+        await waitForServer(port, false);
+        const state = new URL(openBrowser.mock.calls[0][0]).searchParams.get('state');
+        const response = await request(port, `/callback?code=auth-code&state=${state}`, false);
+        expect(response.statusCode).toBe(200);
+        await login;
+      } finally {
+        finishRefresh();
+        await expect(token).resolves.toBe('long-lived-token');
+      }
 
-    const first = await new OAuthServer(config).getTokenManager({ interactive: false });
-    const token = first.getToken();
-    server = new OAuthServer(config);
-    try {
-      const login = server.authenticate({ reuse: false });
-      await waitForServer(port, false);
-      const state = new URL(openBrowser.mock.calls[0][0]).searchParams.get('state');
-      const response = await request(port, `/callback?code=auth-code&state=${state}`, false);
-      expect(response.statusCode).toBe(200);
-      await login;
-    } finally {
-      finishRefresh();
-      await token;
+      const next = await new OAuthServer(config).getTokenManager({ interactive: false });
+      await expect(next.getToken()).resolves.toBe('long-lived-token');
     }
-
-    const next = await new OAuthServer(config).getTokenManager({ interactive: false });
-    await expect(next.getToken()).resolves.toBe('long-lived-token');
-  });
+  );
 
   it('does not commit a login when the exchange finishes after the callback server stops', async () => {
     const port = await getFreePort();
