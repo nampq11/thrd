@@ -3,7 +3,7 @@ import {
   ThreadsUserSchema,
   ThreadsMediaSchema,
   ThreadsInsightsSchema,
-  ThreadsUserInsightsSchema,
+  ThreadsAccountInsightsSchema,
   ThreadsRepliesSchema,
   ThreadsConversationSchema,
   CreateThreadResponseSchema,
@@ -171,7 +171,7 @@ describe('Threads Type Schemas', () => {
     });
   });
 
-  describe('ThreadsUserInsightsSchema', () => {
+  describe('ThreadsAccountInsightsSchema', () => {
     it.each([
       { name: 'views', values: [{ value: 12, end_time: '2026-01-02T00:00:00+0000' }] },
       { name: 'likes', total_value: { value: 15 } },
@@ -185,7 +185,7 @@ describe('Threads Type Schemas', () => {
         title: metric.name,
         description: 'Account insight',
       };
-      expect(ThreadsUserInsightsSchema.parse(insight)).toEqual(insight);
+      expect(ThreadsAccountInsightsSchema.parse(insight)).toEqual(insight);
     });
 
     it.each([
@@ -194,7 +194,8 @@ describe('Threads Type Schemas', () => {
       { name: 'likes', total_value: { value: '15' } },
       { name: 'clicks', link_total_values: [{ value: 3 }] },
     ])('rejects a missing or malformed payload for $name', (metric) => {
-      expect(ThreadsUserInsightsSchema.safeParse({ ...metric, period: 'day' }).success).toBe(false);
+      const result = ThreadsAccountInsightsSchema.safeParse({ ...metric, period: 'day' });
+      expect(result.success).toBe(false);
     });
   });
 

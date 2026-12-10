@@ -5,7 +5,7 @@ import type {
   ThreadsUser,
   ThreadsMedia,
   ThreadsInsights,
-  ThreadsUserInsights,
+  ThreadsAccountInsights,
   ThreadsReplies,
   ThreadsConversation,
   CreateThreadResponse,
@@ -148,7 +148,7 @@ describe('ThreadsMCPServer', () => {
     });
 
     it('should handle threads_get_insights for user', async () => {
-      const mockInsights: ThreadsUserInsights[] = [
+      const mockInsights: ThreadsAccountInsights[] = [
         {
           name: 'followers_count',
           period: 'day',
@@ -346,7 +346,7 @@ describe('ThreadsMCPServer', () => {
         },
       ];
 
-      const mockUserInsights: ThreadsUserInsights[] = [
+      const mockUserInsights: ThreadsAccountInsights[] = [
         {
           name: 'followers_count',
           period: 'day',

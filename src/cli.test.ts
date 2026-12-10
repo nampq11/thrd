@@ -26,7 +26,7 @@ const accountInsights = [
       { value: 120, end_time: '2026-01-03T00:00:00+0000' },
     ],
   },
-  { name: 'likes', period: 'day', total_value: { value: 15 } },
+  { name: 'likes', period: 'day', total_value: { value: 0 } },
   { name: 'replies', period: 'day', total_value: { value: 3 } },
   { name: 'reposts', period: 'day', total_value: { value: 2 } },
   { name: 'quotes', period: 'day', total_value: { value: 0 } },

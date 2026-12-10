@@ -40,29 +40,27 @@ export const ThreadsMediaSchema = z.object({
 export const SelectedThreadsUserSchema = ThreadsUserSchema.partial().required({ id: true });
 export const SelectedThreadsMediaSchema = ThreadsMediaSchema.partial().required({ id: true });
 
-export const ThreadsInsightsSchema = z.object({
+const insightValue = z.object({ value: z.number() });
+const insightMetadata = z.object({
   name: z.string(),
   period: z.string(),
-  values: z.array(
-    z.object({
-      value: z.number(),
-      end_time: z.string().optional(),
-    })
-  ),
   title: z.string().optional(),
   description: z.string().optional(),
   id: z.string().optional(),
 });
 
-export const ThreadsUserInsightsSchema = ThreadsInsightsSchema.extend({
-  values: ThreadsInsightsSchema.shape.values.optional(),
-  total_value: z.object({ value: z.number() }).optional(),
-  link_total_values: z.array(z.object({ value: z.number(), link_url: z.string() })).optional(),
-}).refine(
-  ({ values, total_value, link_total_values }) =>
-    values !== undefined || total_value !== undefined || link_total_values !== undefined,
-  { message: 'Expected values, total_value, or link_total_values' }
-);
+export const ThreadsInsightsSchema = insightMetadata.extend({
+  values: z.array(insightValue.extend({ end_time: z.string().optional() })),
+});
+
+// Account metrics return a time series, a range total, or per-link totals.
+export const ThreadsAccountInsightsSchema = z.union([
+  ThreadsInsightsSchema,
+  insightMetadata.extend({ total_value: insightValue }),
+  insightMetadata.extend({
+    link_total_values: z.array(insightValue.extend({ link_url: z.string() })),
+  }),
+]);
 
 export const ThreadsRepliesSchema = z.object({
   data: z.array(
@@ -119,7 +117,7 @@ export interface ThreadsPage<T extends SelectedThreadsMedia = SelectedThreadsMed
   nextCursor: string | null;
 }
 export type ThreadsInsights = z.infer<typeof ThreadsInsightsSchema>;
-export type ThreadsUserInsights = z.infer<typeof ThreadsUserInsightsSchema>;
+export type ThreadsAccountInsights = z.infer<typeof ThreadsAccountInsightsSchema>;
 export type ThreadsReplies = z.infer<typeof ThreadsRepliesSchema>;
 export type ThreadsConversation = z.infer<typeof ThreadsConversationSchema>;
 export type CreateThreadResponse = z.infer<typeof CreateThreadResponseSchema>;
