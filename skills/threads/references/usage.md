@@ -4,34 +4,34 @@ Use configured Threads MCP tools when available. Otherwise use the CLI examples 
 
 For CLI calls, pass `--json`, check the exit status, and parse stdout only on success. Use `thrd --help` for the command list or append `--help` to a command for its inputs. For MCP, use the input schema exposed by the installed tool.
 
-## Workspace marketing
+## Marketing workspace
 
-Mở **Kết nối trợ lý** trong workspace để lấy URL dịch vụ, mã workspace, mã tài khoản và token trợ lý. Lưu token trong biến môi trường `THRD_MARKETING_TOKEN` của CLI hoặc máy chủ MCP và đặt `THRD_MARKETING_URL` thành origin hiển thị trên web. Dùng `thrd marketing mcp` để khởi động MCP của workspace. Giữ token ngoài chat, tệp cấu hình có chia sẻ và nội dung bản nháp.
+Open the workspace's assistant connection page to get the service URL, workspace ID, account ID, and assistant token. Set `THRD_MARKETING_TOKEN` in the CLI or MCP server environment and set `THRD_MARKETING_URL` to the origin shown on the page. Start the workspace MCP server with `thrd marketing mcp`. Keep the token out of chat, shared configuration files, and draft content.
 
-1. Kiểm tra tài khoản và quyền trước khi thao tác. Thay các mã trong ví dụ bằng mã từ workspace của người dùng.
+1. Check the account and its permissions before acting. Replace the example IDs with values from the user's workspace.
 
    ```sh
    thrd marketing workspace.status --input '{"workspaceId":"ws_betterwithan","accountId":"acct_betterwithan"}' --json
    ```
 
-   Trên MCP dùng `marketing_workspace_status` với cùng đối số JSON. Token mặc định có thể đọc, tạo và sửa bản nháp. Dịch vụ kiểm tra quyền riêng cho duyệt, hẹn giờ và xem báo cáo.
+   In MCP, use `marketing_workspace_status` with the same JSON arguments. The default token can read, create, and edit drafts. Approval, scheduling, and reporting require separate permissions.
 
-2. Đọc hồ sơ đã xác nhận bằng `marketing profile.list` hoặc `marketing_profile_list`. Chọn chiến dịch và hồ sơ theo yêu cầu, rồi tạo nháp với một khóa riêng cho mỗi bài.
+2. Read confirmed profiles with `marketing profile.list` or `marketing_profile_list`. Select the campaign and profile for the request, then create a draft with a unique key for each post.
 
    ```sh
-   thrd marketing draft.create --input '{"workspaceId":"ws_betterwithan","accountId":"acct_betterwithan","campaignId":"cmp_launch","idempotencyKey":"create_intro_01","profile":{"profileId":"profile_an","profileVersion":1},"content":{"objective":"Mời người đọc bắt đầu cuộc trò chuyện","text":"Điều gì khiến bạn suy nghĩ hôm nay?","callToAction":"Trò chuyện với An"}}' --json
+   thrd marketing draft.create --input '{"workspaceId":"ws_betterwithan","accountId":"acct_betterwithan","campaignId":"cmp_launch","idempotencyKey":"create_intro_01","profile":{"profileId":"profile_an","profileVersion":1},"content":{"objective":"Invite readers to start a conversation","text":"What has been on your mind today?","callToAction":"Chat with An"}}' --json
    ```
 
-   Trên MCP dùng `marketing_draft_create` với cùng đối số JSON. Giữ lại `draftId`, `revision` và `editUrl` trong kết quả. Gửi `editUrl` cho người dùng khi cần họ xem hoặc sửa bản nháp trên web; `draft.list` trả `editUrls` theo `draftId`. Khi gửi lại đúng yêu cầu, dùng lại chính `idempotencyKey` để nhận lại kết quả. Dùng khóa mới cho một bài khác.
+   In MCP, use `marketing_draft_create` with the same JSON arguments. Keep the returned `draftId`, `revision`, and `editUrl`. Share `editUrl` when the user needs to review or edit the draft on the web. The `draft.list` result provides `editUrls` keyed by `draftId`. Reuse the same `idempotencyKey` when retrying an identical request. Use a new key for a different post.
 
-3. Đọc lại bằng `marketing draft.read` hoặc `marketing_draft_read` sau khi người dùng sửa trên web. Cho người dùng xem tài khoản, nội dung và giờ đăng. Khi có xác nhận và quyền tương ứng, dùng `draft.approve` hoặc `marketing_draft_approve` với `expectedRevision` của bản đã xem. Hẹn bằng `draft.schedule` hoặc `marketing_draft_schedule` với revision mới sau khi duyệt. Ví dụ, 20:00 tại Việt Nam ngày 12/01/2027 là `{"publishAt":"2027-01-12T13:00:00Z","timeZone":"Asia/Ho_Chi_Minh"}`. Dùng `draft.cancelSchedule` hoặc `marketing_draft_cancel_schedule` với revision hiện tại để hủy lịch khi được yêu cầu.
+3. Read the draft again with `marketing draft.read` or `marketing_draft_read` after the user edits it on the web. Show the user the account, content, and scheduled time. Once the user confirms and the required permission is available, use `draft.approve` or `marketing_draft_approve` with the reviewed draft's `expectedRevision`. Schedule with `draft.schedule` or `marketing_draft_schedule` using the new revision returned by approval. For example, 8:00 PM in Vietnam on January 12, 2027 is `{"publishAt":"2027-01-12T13:00:00Z","timeZone":"Asia/Ho_Chi_Minh"}`. To cancel a schedule on request, use `draft.cancelSchedule` or `marketing_draft_cancel_schedule` with the current revision.
 
-4. Đọc báo cáo bằng `marketing report.read` hoặc `marketing_report_read`. Có thể thêm `campaignId` để xem một chiến dịch. `publication` của từng bài ghi giờ hẹn, giờ đăng và lỗi; `publishing` đếm số bài đăng trong vòng 5 phút sau giờ hẹn trên số bài đến hạn. Với các lệnh marketing, kiểm tra `ok` trong JSON. Khi gặp `REVISION_CONFLICT`, đọc lại và xác nhận phiên bản mới trước khi thử một thay đổi khác. Khi gặp `FORBIDDEN`, kiểm tra lại quyền trong workspace.
+4. Read reports with `marketing report.read` or `marketing_report_read`. Add `campaignId` to filter for one campaign. Each post's `publication` records the scheduled time, publication time, and any error. The `publishing` summary counts posts published within five minutes of their scheduled time out of all posts that were due. Check `ok` in marketing command responses. On `REVISION_CONFLICT`, read the draft again and confirm the new revision before attempting another change. On `FORBIDDEN`, recheck the workspace permissions.
 
-5. Liệt kê thử nghiệm cách viết bằng `marketing experiment.report` hoặc
-   `marketing_experiment_report` với `workspaceId` và `accountId`. Thêm
-   `experimentId` để đọc báo cáo tuần cho thử nghiệm đó. Khi tóm tắt, giữ cửa
-   sổ đo, mẫu số, trạng thái thiếu dữ liệu và lưu ý về cỡ mẫu trong báo cáo.
+5. List writing experiments with `marketing experiment.report` or
+   `marketing_experiment_report` using `workspaceId` and `accountId`. Add
+   `experimentId` to read that experiment's weekly report. Include the measurement
+   window, denominator, missing data, and sample size caveats when summarizing.
 
 ## Read a post or conversation
 
@@ -59,22 +59,23 @@ Mở **Kết nối trợ lý** trong workspace để lấy URL dịch vụ, mã 
 - **Account mismatch:** Stop the write. If MCP reports the session account changed, ask the user to restart it. Recheck the profile and get fresh confirmation if the account differs from the one that was approved.
 - **Write outcome unclear:** Stay on the same interface. Check recent posts for a publish, or the target's replies for a reply. If you cannot verify the result, report it as uncertain. Do not retry the write or switch interfaces to send it again.
 
-### Trả lời từ workspace marketing
+### Reply from the marketing workspace
 
-Cần quyền `post.reply` trên tài khoản đã kết nối. `threadId` là ID dạng số của
-bài cần trả lời. Dùng cùng payload và khóa khi thử lại trên CLI hoặc MCP.
+You need the `post.reply` permission on the connected account. Pass the numeric ID
+of the target post as `threadId`. Reuse the same payload and key when retrying
+through the CLI or MCP.
 
-Dùng `marketing inbox.list` hoặc `marketing_inbox_list` với `workspaceId` và
-`accountId` để xem phản hồi đã đồng bộ. Nếu một mục cần người xem xét, mở mục
-đó trên web bằng tài khoản chủ workspace.
+Use `marketing inbox.list` or `marketing_inbox_list` with `workspaceId` and
+`accountId` to see synced replies. If an item needs review, open it in the web
+workspace using the owner's account.
 
-`marketing inbox.reply` (`marketing_inbox_reply`) chỉ gửi phản hồi đầu tiên của
-một mục. Nếu mục đã có phản hồi, nó báo `INVALID_STATE`; hãy dùng `post.reply`
-với `idempotencyKey` mới để gửi thêm.
+`marketing inbox.reply` (`marketing_inbox_reply`) sends the first reply to an
+inbox item. If the item already has a reply, the operation returns
+`INVALID_STATE`. Use `post.reply` with a new `idempotencyKey` for a follow-up.
 
 ```sh
-thrd marketing post.reply --input '{"workspaceId":"workspace-id","accountId":"account-id","threadId":"123456","text":"Cảm ơn bạn!","idempotencyKey":"reply-1"}' --json
+thrd marketing post.reply --input '{"workspaceId":"workspace-id","accountId":"account-id","threadId":"123456","text":"Thank you!","idempotencyKey":"reply-1"}' --json
 ```
 
-Trong MCP, dùng `marketing_post_reply` với cùng tham số. Nếu thrd báo kết quả gửi
-chưa rõ, kiểm tra tài khoản trên Threads trước khi dùng khóa mới.
+In MCP, use `marketing_post_reply` with the same arguments. If thrd reports an
+uncertain outcome, check the Threads account before using a new key.

@@ -1,0 +1,20 @@
+{
+  "name": "thrd-plugins",
+  "interface": {
+    "displayName": "thrd Plugins"
+  },
+  "plugins": [
+    {
+      "name": "thrd",
+      "source": {
+        "source": "local",
+        "path": "./plugins/thrd"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
