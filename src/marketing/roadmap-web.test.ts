@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,6 +7,7 @@ import { expect, it } from 'vitest';
 import { createMarketingApp } from './app.js';
 import { MetaThreadsPublisher } from './meta-publisher.js';
 import { csrfToken } from './http.js';
+import { accountPath, draftPath, workspacePath } from './page.js';
 import { reviewProfile } from './profiles.js';
 import { createMarketingServer } from './web.js';
 
@@ -207,6 +209,124 @@ it('serves a public fixture dashboard and removes live tasks resolved through th
     expect(await (await web(`${base}/profiles?profile=${profile.profileId}`)).text()).toContain(
       'Dùng câu hỏi &lt;ngắn&gt;'
     );
+  } finally {
+    if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('shows affected drafts from every connected account after a profile update', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'thrd-profile-web-'));
+  const setupToken = 'profile-test-setup-token-at-least-32-characters';
+  const publicOrigin = 'http://127.0.0.1';
+  const app = createMarketingApp({
+    directory,
+    setupToken,
+    publisher: new MetaThreadsPublisher(async () => {
+      throw new Error('The profile fixture does not publish to Threads');
+    }),
+    oauth: {
+      authorizationUrl: (state) => `https://threads.example/?state=${state}`,
+      complete: async (code) => ({
+        accessToken: 'fake-access-token',
+        threadsUserId: code,
+        username: `test_${code}`,
+        expiresIn: 60_000,
+      }),
+    },
+  });
+  const server = createMarketingServer(app, publicOrigin);
+  try {
+    const { workspace, credential } = await app.accounts.setupWorkspace(setupToken, {
+      name: 'Profile fixture',
+      timeZone: 'Asia/Ho_Chi_Minh',
+    });
+    const workspaceId = workspace.id;
+    const session = await app.accounts.createWebSession(credential);
+    const actor = await app.accounts.authenticate(session);
+    if (!actor) throw new Error('Missing web actor');
+    const connect = async (code: string) => {
+      const authorize = await app.accounts.beginConnection(actor, workspaceId);
+      const state = new URL(authorize).searchParams.get('state');
+      if (!state) throw new Error('Missing connection state');
+      return (await app.accounts.completeConnection(actor, state, code)).accountId;
+    };
+    const first = await connect('100');
+    const second = await connect('200');
+    const campaign = await app.drafts.createCampaign(actor.actorId, {
+      workspaceId,
+      name: 'Ra mắt',
+    });
+    if (!campaign.ok) throw new Error(campaign.error.message);
+    const content = reviewProfile('https://betterwithan.com');
+    const profile = await app.profiles.confirm(workspaceId, actor.actorId, {
+      confirmed: true,
+      content,
+    });
+    const unrelated = await app.profiles.confirm(workspaceId, actor.actorId, {
+      confirmed: true,
+      content: { ...content, name: 'Sản phẩm khác' },
+    });
+    const create = async (
+      accountId: string,
+      objective: string,
+      profileId: string,
+      profileVersion: number
+    ) => {
+      const result = await app.drafts.mutate(actor.actorId, {
+        operation: 'draft.create',
+        workspaceId,
+        accountId,
+        campaignId: campaign.campaign.campaignId,
+        idempotencyKey: randomUUID(),
+        content: { objective, text: 'Nội dung thử' },
+        profile: { profileId, profileVersion },
+      });
+      if (!result.ok) throw new Error(result.error.message);
+      return draftPath(accountPath(workspaceId, accountId), result.draft.draftId);
+    };
+    const staleFirst = await create(first, 'Xem lại <CTA>', profile.profileId, 1);
+    const staleSecond = await create(second, 'Xem lại ưu đãi', profile.profileId, 1);
+    const other = await create(second, 'Nháp sản phẩm khác', unrelated.profileId, 1);
+
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Missing test port');
+    const origin = `${publicOrigin}:${address.port}`;
+    const path = `${workspacePath(workspaceId)}/profiles`;
+    const profilePath = `${path}?profile=${profile.profileId}`;
+    const headers = { Cookie: `thrd_marketing=${session}` };
+    const getProfile = () =>
+      fetch(`${origin}${profilePath}`, { headers }).then((response) => response.text());
+    expect(await getProfile()).not.toContain(staleFirst);
+    const { name, description, audience, voice, sourceUrl } = content;
+    const update = await fetch(`${origin}${path}`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { ...headers, Origin: publicOrigin },
+      body: new URLSearchParams({
+        csrf: csrfToken(session),
+        profileId: profile.profileId,
+        expectedVersion: '1',
+        confirmed: 'yes',
+        name,
+        description,
+        audience,
+        voice,
+        sourceUrl: sourceUrl ?? '',
+        callToAction: 'Mở cuộc trò chuyện với An',
+      }),
+    });
+    expect(update.status).toBe(303);
+    expect(update.headers.get('location')).toBe(profilePath);
+    const current = await create(first, 'Nháp phiên bản mới', profile.profileId, 2);
+    const view = await getProfile();
+    expect(view).toContain('Bài viết dùng phiên bản hồ sơ cũ');
+    expect(view).toContain(`href="${staleFirst}">Xem lại &lt;CTA&gt;</a> · @test_100`);
+    expect(view).toContain(`href="${staleSecond}">Xem lại ưu đãi</a> · @test_200`);
+    expect(view).not.toContain(other);
+    expect(view).not.toContain(current);
   } finally {
     if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
     await rm(directory, { recursive: true, force: true });

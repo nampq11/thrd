@@ -172,12 +172,16 @@ async function workspacePage(ctx: WebContext, route: string | undefined): Promis
   }
   if (route === 'profiles') {
     if (!owner) throw new HttpError(403, 'Chỉ chủ không gian làm việc có thể sửa hồ sơ.');
+    const path = `${base}/profiles`;
     if (form) {
-      await app.profiles.confirm(workspaceId, actor.actorId, parseProfileForm(form));
-      redirect(res, `${base}/profiles`);
+      const input = parseProfileForm(form);
+      const saved = await app.profiles.confirm(workspaceId, actor.actorId, input);
+      const location = input.profileId
+        ? `${path}?profile=${encodeURIComponent(saved.profileId)}`
+        : path;
+      redirect(res, location);
       return;
     }
-    const path = `${base}/profiles`;
     const profiles = await app.profiles.list(workspaceId);
     const profileId = query.get('profile');
     const profile = profileId ? await app.profiles.get(workspaceId, profileId) : undefined;
@@ -190,6 +194,33 @@ async function workspacePage(ctx: WebContext, route: string | undefined): Promis
     const writingNotes = notes?.length
       ? `<section><h2>Ghi chú cách viết</h2>${itemList(notes, '')}</section>`
       : '';
+    let affectedDrafts = '';
+    if (profile && profile.version > 1) {
+      const accountDrafts = await Promise.all(
+        accounts.map(async ({ accountId, username }) => {
+          const { drafts } = check(
+            await app.drafts.list(actor.actorId, { workspaceId, accountId })
+          );
+          const account = accountPath(workspaceId, accountId);
+          return drafts.flatMap((draft) => {
+            const reference = draft.profile;
+            if (
+              draft.status === 'published' ||
+              reference?.profileId !== profile.profileId ||
+              reference.profileVersion >= profile.version
+            )
+              return [];
+            const link = `<a href="${draftPath(account, draft.draftId)}">${e(draft.content.objective)}</a>`;
+            return [
+              `${link} · @${e(username)} · ${draftLabels[draft.status]} · Hồ sơ phiên bản ${reference.profileVersion}`,
+            ];
+          });
+        })
+      );
+      const affected = accountDrafts.flat();
+      if (affected.length)
+        affectedDrafts = `<section><h2>Bài viết dùng phiên bản hồ sơ cũ</h2>${itemList(affected, '')}</section>`;
+    }
     html(
       res,
       'Hồ sơ sản phẩm',
@@ -199,7 +230,7 @@ async function workspacePage(ctx: WebContext, route: string | undefined): Promis
             `<a href="${path}?profile=${encodeURIComponent(item.profileId)}">${e(item.content.name)}</a> · Phiên bản ${item.version}`
         ),
         'Chưa có hồ sơ đã xác nhận.'
-      )}${renderProfileStartForm(path)}${renderProfileForm({ action: path, csrf, values, profile })}${writingNotes}`,
+      )}${affectedDrafts}${renderProfileStartForm(path)}${renderProfileForm({ action: path, csrf, values, profile })}${writingNotes}`,
       csrf
     );
     return;
