@@ -226,7 +226,7 @@ Once the plugin files are on the repository's default branch, you can use `nampq
 
 Run `npm run package:plugins` from the repository root with Node.js and the `zip` command installed. The build writes `thrd-claude-code-v<version>.zip` and `thrd-codex-v<version>.zip` under `dist/plugins/thrd-v<version>/`. Extract the ZIP for your host into a persistent directory and follow its README. [Claude Code instructions](docs/plugin-claude-code.md) · [Codex instructions](docs/plugin-codex.md)
 
-After editing the canonical skill under `skills/threads/`, run `npm run sync:plugin-skill` and include the updated plugin copy in the same change. The ZIP build checks that the copies match.
+After editing the canonical skill under `skills/threads/`, run `npm run sync:plugin-skill` and include the updated plugin copy in the same change. The ZIP build checks that the full skill tree matches, and CI runs that build for pull requests.
 
 For other agents, copy [`skills/threads/`](skills/threads/) to the agent's skill directory or run `npx skills add nampq11/threads-mcp --skill threads` from the project that should load it.
 

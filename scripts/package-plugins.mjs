@@ -1,19 +1,53 @@
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const pluginRoot = join(root, 'plugins', 'thrd');
-const skillFiles = ['skills/threads/SKILL.md', 'skills/threads/references/usage.md'];
+const skillDirectory = 'skills/threads';
+
+async function listFiles(base, directory) {
+  const entries = await readdir(join(base, directory), { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const file = `${directory}/${entry.name}`;
+    if (entry.isDirectory()) {
+      files.push(...(await listFiles(base, file)));
+    } else if (entry.isFile()) {
+      files.push(file);
+    } else {
+      throw new Error(`The Threads skill must contain regular files and directories: ${file}`);
+    }
+  }
+  return files;
+}
+
+const skillFiles = (await listFiles(root, skillDirectory)).sort();
+if (!skillFiles.includes(`${skillDirectory}/SKILL.md`)) {
+  throw new Error(`Missing ${skillDirectory}/SKILL.md`);
+}
 
 if (process.argv[2] === '--sync-skill') {
-  for (const file of skillFiles) {
-    const destination = join(pluginRoot, file);
-    await mkdir(dirname(destination), { recursive: true });
-    await copyFile(join(root, file), destination);
+  const destination = join(pluginRoot, skillDirectory);
+  await mkdir(dirname(destination), { recursive: true });
+  const staged = await mkdtemp(join(dirname(destination), '.sync-'));
+  try {
+    await cp(join(root, skillDirectory), staged, { recursive: true });
+    await rm(destination, { recursive: true, force: true });
+    await rename(staged, destination);
+  } finally {
+    await rm(staged, { recursive: true, force: true });
   }
   process.exit(0);
+}
+
+const bundledFiles = (await listFiles(pluginRoot, skillDirectory)).sort();
+if (
+  skillFiles.length !== bundledFiles.length ||
+  skillFiles.some((file, index) => file !== bundledFiles[index])
+) {
+  throw new Error('Plugin skill files differ from the canonical skill. Run npm run sync:plugin-skill.');
 }
 
 for (const file of skillFiles) {
