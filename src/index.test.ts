@@ -37,6 +37,12 @@ function run(...args: string[]) {
   });
 }
 
+async function writeSettings(contents: string, base = home) {
+  const directory = join(base, '.thrd');
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, 'settings.json'), contents);
+}
+
 describe('thrd executable', () => {
   it('shows help and the agent guide without credentials', async () => {
     await expect(run('--help')).resolves.toMatchObject({
@@ -82,13 +88,19 @@ describe('thrd executable', () => {
     });
   });
 
-  it('shares a cached OAuth session with MCP started from another directory', async () => {
-    Object.assign(env, { THREADS_APP_ID: 'app', THREADS_APP_SECRET: 'secret' });
-    const credentialsDir = join(home, '.threads-mcp', 'app-app');
+  it.each(['env', 'settings'])('shares a session via %s with MCP', async (source) => {
+    const credentialsDir =
+      source === 'settings' ? join(home, '.thrd') : join(home, '.threads-mcp', 'app-app');
+    const tokenPath = join(credentialsDir, '.threads-token.json');
+    if (source === 'settings') {
+      await writeSettings(JSON.stringify({ appId: 'app', appSecret: 'secret', tokenPath }));
+    } else {
+      Object.assign(env, { THREADS_APP_ID: 'app', THREADS_APP_SECRET: 'secret' });
+    }
     const expiresAt = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
     await mkdir(credentialsDir, { recursive: true });
     await writeFile(
-      join(credentialsDir, '.threads-token.json'),
+      tokenPath,
       JSON.stringify({
         appId: 'app',
         accessToken: 'test-token',
@@ -119,6 +131,94 @@ describe('thrd executable', () => {
     } finally {
       await transport.close();
     }
+  });
+
+  it('allows environment values to override settings without mixing auth modes', async () => {
+    const tokenPath = join(home, 'oauth.json');
+    await writeSettings(JSON.stringify({ appId: 'file-app', appSecret: 'secret', tokenPath }));
+    await writeFile(
+      tokenPath,
+      JSON.stringify({
+        appId: 'env-app',
+        accessToken: 'test-token',
+        userId: '123',
+        expiresAt: Date.now() + 60 * 24 * 60 * 60 * 1000,
+      })
+    );
+    env.THREADS_APP_ID = 'env-app';
+    const oauth = await run('auth', 'status', '--json');
+    expect(JSON.parse(oauth.stdout)).toMatchObject({ method: 'oauth', userId: '123' });
+
+    Object.assign(env, { THREADS_ACCESS_TOKEN: 'manual-token', THREADS_USER_ID: '456' });
+    const manual = await run('auth', 'status', '--json');
+    expect(JSON.parse(manual.stdout)).toEqual({ method: 'token', userId: '456' });
+
+    env.THREADS_APP_SECRET = 'env-secret';
+    const envTokenPath = join(home, 'env-oauth.json');
+    env.THREADS_TOKEN_PATH = envTokenPath;
+    await writeFile(
+      envTokenPath,
+      JSON.stringify({
+        appId: 'env-app',
+        accessToken: 'env-token',
+        userId: '789',
+        expiresAt: Date.now() + 60 * 24 * 60 * 60 * 1000,
+      })
+    );
+    await writeSettings('{invalid settings');
+    const explicitOAuth = await run('auth', 'status', '--json');
+    expect(JSON.parse(explicitOAuth.stdout)).toMatchObject({ method: 'oauth', userId: '789' });
+  });
+
+  it.each([
+    ['invalid JSON', '{"appSecret":"do-not-print-this'],
+    ['invalid fields', '{"appSecret":{"value":"do-not-print-this"}}'],
+  ])('reports %s without exposing secrets and keeps help available', async (_, contents) => {
+    await writeSettings(contents);
+    await expect(run('--help')).resolves.toMatchObject({
+      stdout: expect.stringContaining('Usage: thrd [command]'),
+    });
+    await expect(run('auth', 'status')).rejects.toMatchObject({
+      code: 1,
+      stdout: '',
+      stderr: expect.stringContaining(join('.thrd', 'settings.json')),
+      message: expect.not.stringContaining('do-not-print-this'),
+    });
+  });
+
+  it('explains why incomplete manual credentials block home OAuth', async () => {
+    await writeSettings(
+      JSON.stringify({ appId: 'app', appSecret: 'secret', tlsCert: join(home, 'cert.pem') })
+    );
+    env.THREADS_USER_ID = '456';
+    for (const command of ['login', 'status']) {
+      await expect(run('auth', command)).rejects.toMatchObject({
+        code: 1,
+        stderr: expect.stringContaining('Unset both to use ~/.thrd/settings.json'),
+      });
+    }
+  });
+
+  it('validates HTTPS callback settings before using the session', async () => {
+    await writeSettings(
+      JSON.stringify({
+        appId: 'app',
+        appSecret: 'secret',
+        tlsCert: join(home, 'cert.pem'),
+      })
+    );
+    await expect(run('auth', 'status')).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('THREADS_TLS_CERT and THREADS_TLS_KEY must be set together'),
+    });
+  });
+
+  it('does not load settings from the current directory', async () => {
+    await writeSettings(JSON.stringify({ appId: 'local-app', appSecret: 'secret' }), workspace);
+    await expect(run('auth', 'status')).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('THREADS_APP_ID'),
+    });
   });
 
   it('starts marketing MCP without a local Threads session', async () => {

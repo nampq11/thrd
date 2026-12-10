@@ -92,6 +92,7 @@ chore: maintenance tasks
 ```
 
 Examples:
+
 ```
 feat: add support for video uploads
 fix: resolve token validation error
@@ -169,12 +170,14 @@ Maintainers will handle releases:
 1. Update version in package.json
 2. Update CHANGELOG.md
 3. Create a git tag
-4. Publish to npm
+4. From the repository root, verify with `npm publish --dry-run --access public`,
+   then publish `@nampham1106/thrd` with `npm publish --access public`
 5. Create GitHub release
 
 ## Questions?
 
 Feel free to:
+
 - Open an issue for discussion
 - Reach out to maintainers
 - Check existing issues and PRs
@@ -186,4 +189,3 @@ By contributing, you agree that your contributions will be licensed under the MI
 ## Thank You!
 
 Your contributions help make this project better for everyone. We appreciate your time and effort! 🙏
-

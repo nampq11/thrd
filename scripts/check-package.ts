@@ -1,6 +1,7 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { relative, sep } from 'node:path';
+import { tmpdir } from 'node:os';
+import { basename, join, relative, sep } from 'node:path';
 import ts from 'typescript';
 import { z } from 'zod';
 
@@ -29,20 +30,21 @@ const expected = new Set([
     .flatMap((file) => ts.getOutputFileNames(config, file, !ts.sys.useCaseSensitiveFileNames))
     .map((file) => relative(process.cwd(), file).split(sep).join('/')),
 ]);
-const scratch = await mkdtemp('.pack-check-');
+const scratch = await mkdtemp(join(tmpdir(), 'thrd-pack-check-'));
+// Windows pnpm/npm may be .cmd shims. Quote the generated destination for paths with spaces.
+const shell = process.platform === 'win32';
 try {
   const manifest = execFileSync(
     'pnpm',
-    ['--reporter=silent', 'pack', '--json', '--pack-destination', scratch],
+    ['--reporter=silent', 'pack', '--json', '--pack-destination', shell ? `"${scratch}"` : scratch],
     {
       encoding: 'utf-8',
       env: { ...process.env, npm_config_ignore_scripts: 'true' },
-      // Windows pnpm may be a .cmd shim; every argument is a literal or a generated basename.
-      shell: process.platform === 'win32',
+      shell,
     }
   );
-  const { files } = z
-    .object({ files: z.array(z.object({ path: z.string() })) })
+  const { filename, files } = z
+    .object({ filename: z.string(), files: z.array(z.object({ path: z.string() })) })
     .parse(JSON.parse(manifest));
   const actual = new Set(files.map((file) => file.path));
   const missing = [...expected].filter((file) => !actual.has(file));
@@ -53,6 +55,44 @@ try {
     );
   }
   console.log(`Verified ${actual.size} packaged files.`);
+
+  // Install the release artifact, not the checkout or any version already on npm.
+  const consumer: ExecFileSyncOptionsWithStringEncoding = {
+    cwd: scratch,
+    shell,
+    encoding: 'utf-8',
+  };
+  // npm publish --dry-run still needs a real install in the disposable consumer.
+  execFileSync(
+    'npm',
+    [
+      'install',
+      '--no-dry-run',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+      `./${basename(filename)}`,
+    ],
+    consumer
+  );
+  const help = execFileSync(
+    'npm',
+    [
+      'exec',
+      '--offline',
+      '--cache=./.exec-cache',
+      '--yes',
+      '--package=@nampham1106/thrd',
+      '--',
+      'thrd',
+      '--help',
+    ],
+    consumer
+  );
+  if (!help.startsWith('Usage: thrd [command]')) {
+    throw new Error(`Unexpected CLI help from npm exec: ${help}`);
+  }
+  console.log('Verified npm can run thrd from the packaged release.');
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

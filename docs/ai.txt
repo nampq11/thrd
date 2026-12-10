@@ -5,8 +5,7 @@
 ## Project Overview
 
 **Name**: thrd
-**Package**: @pegasusheavy/threads-mcp
-**Version**: 1.0.0
+**Package**: @nampham1106/thrd
 **License**: MIT
 **Organization**: Pegasus Heavy Industries LLC
 **Repository**: https://github.com/nampq11/threads-mcp
@@ -31,27 +30,33 @@ A production-ready Model Context Protocol (MCP) server that enables AI assistant
 
 ## Installation
 
+After the npm release, run `npx @nampham1106/thrd --help` without a global install.
+Before release, build the source checkout as documented in README.md.
+
 ### Quick Setup for Claude Desktop
 
 1. **Create Meta App**
    - Visit https://developers.facebook.com/
    - Create app, add Threads API product
-   - Add OAuth redirect URI: `http://localhost:48810/callback`
+   - See OAUTH_SETUP.md to register the HTTPS redirect URI
    - Get App ID and App Secret
 
 2. **Configure Claude Desktop**
    - Edit config file (location varies by OS)
-   - Add this configuration:
+   - After the npm release, add this configuration with the HTTPS callback settings in OAUTH_SETUP.md:
 
 ```json
 {
   "mcpServers": {
     "threads": {
       "command": "npx",
-      "args": ["-y", "@pegasusheavy/threads-mcp"],
+      "args": ["-y", "@nampham1106/thrd"],
       "env": {
         "THREADS_APP_ID": "your-app-id",
-        "THREADS_APP_SECRET": "your-app-secret"
+        "THREADS_APP_SECRET": "your-app-secret",
+        "THREADS_OAUTH_HOST": "threads-mcp.meta",
+        "THREADS_TLS_CERT": "/absolute/path/to/threads-mcp.meta.pem",
+        "THREADS_TLS_KEY": "/absolute/path/to/threads-mcp.meta-key.pem"
       }
     }
   }
@@ -221,7 +226,9 @@ pnpm run format          # Format code
 **Pre-push**: Runs tests, coverage, lint, and build
 **Commit-msg**: Validates conventional commit format
 
-## Error Handling
+## Legacy Client Error Handling
+
+This example refers to the upstream `@pegasusheavy/threads-mcp` package, not the `thrd` CLI.
 
 ```typescript
 import { ThreadsAPIError } from '@pegasusheavy/threads-mcp';
@@ -298,7 +305,7 @@ OAuth URL will be printed to console. Copy and open manually.
 
 - **GitHub**: https://github.com/nampq11/threads-mcp
 - **Website**: https://pegasusheavy.github.io/threads-mcp/
-- **npm**: https://www.npmjs.com/package/@pegasusheavy/threads-mcp
+- **npm (after release)**: https://www.npmjs.com/package/@nampham1106/thrd
 - **OAuth Guide**: https://github.com/nampq11/threads-mcp/blob/main/docs/OAUTH_SETUP.md
 - **Threads API Docs**: https://developers.facebook.com/docs/threads
 - **MCP Protocol**: https://modelcontextprotocol.io/
