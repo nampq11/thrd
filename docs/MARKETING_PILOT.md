@@ -62,13 +62,13 @@ gán một mã bài riêng cho từng bài. Công bố kết quả quan sát the
 theo cách mở đầu. Với sáu bài, dùng kết quả để đặt giả thuyết cho lượt thử tiếp
 theo.
 
-| Chỉ số                          | Cách ghi                                                                                                                              |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Hoàn thành trong 15 phút        | Số người hoàn thành đúng trên 5 người tham gia                                                                                        |
-| Phiên đến, mở app, gửi tin đầu  | Số tuyệt đối theo từng bài và cách mở đầu                                                                                             |
-| Lượt gửi đầu trên 100 phiên đến | Tổng lượt gửi đầu nhân 100, chia tổng phiên đến của cùng nhóm. Ghi chưa có mẫu số nếu không có phiên đến                              |
-| Dùng lại tuần 2                 | Số người tham gia quay lại và tự hẹn ít nhất một bài trong tuần 2                                                                     |
-| Đăng đúng giờ                   | Số bài được đăng từ giờ hẹn đến 5 phút sau giờ hẹn, chia số bài đến hạn và chưa hủy. Kèm giờ dự kiến, giờ thực tế và lỗi của từng bài |
+| Chỉ số                          | Cách ghi                                                                                                                                                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Hoàn thành trong 15 phút        | Số người hoàn thành đúng trên 5 người tham gia                                                                                                                                                                                 |
+| Phiên đến, mở app, gửi tin đầu  | Số tuyệt đối theo từng bài và cách mở đầu                                                                                                                                                                                      |
+| Lượt gửi đầu trên 100 phiên đến | Tổng lượt gửi đầu nhân 100, chia tổng phiên đến của cùng nhóm. Ghi chưa có mẫu số nếu không có phiên đến                                                                                                                       |
+| Dùng lại tuần 2                 | Số người tham gia quay lại và tự hẹn ít nhất một bài trong tuần 2                                                                                                                                                              |
+| Đăng đúng giờ                   | Số bài được đăng từ giờ hẹn đến 5 phút sau giờ hẹn, chia số bài đến hạn và chưa hủy. Kèm giờ dự kiến, giờ thực tế và lỗi của từng bài. Lấy từ `publishing` và `publication` trong `report.read` hoặc bảng **Báo cáo** trên web |
 
 Ghi rõ bài chưa kết nối đo lường, bài chưa tới hạn và sự cố phải đối chiếu. Lưu
 kết quả nghiệm thu cùng ngày chạy, hai đường agent đã thử, ID bài và phiên bản

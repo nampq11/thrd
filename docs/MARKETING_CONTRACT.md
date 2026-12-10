@@ -43,6 +43,17 @@ to use their current schemas.
   zone. Publish only the current scheduled revision when it is due. Store the
   Threads post ID, permalink, and publication timestamp on success.
 
+## Reports
+
+- `report.read` returns one attribution row per post plus `publishing` punctuality. A row's
+  `publication` is `null` for a draft that was never scheduled. Otherwise it carries the latest
+  job's `scheduledAt`, `timeZone` and `status`, Meta's `publishedAt` once published, and the latest
+  history `reason`.
+- A published post is on time when `publishedAt` is no more than five minutes after `scheduledAt`.
+  `publishing.due` counts posts whose latest schedule has passed and was not canceled, and
+  `publishing.onTime` is the subset published on time. Counts are returned instead of a ratio so
+  an empty denominator stays distinguishable from zero.
+
 ## Retries and errors
 
 Scope idempotency keys to actor, workspace, account and operation. After
