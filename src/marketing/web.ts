@@ -616,21 +616,22 @@ async function accountPage(
 
 function publicationCells(publication: PostPublication | null): string {
   if (!publication) return '<td>—</td><td>—</td><td>—</td>';
-  const scheduledAt = Date.parse(publication.scheduledAt);
-  const publishedAt = publication.publishedAt ? Date.parse(publication.publishedAt) : null;
-  const result =
-    publishedAt === null
-      ? '—'
-      : publication.onTime
-        ? 'Đúng giờ'
-        : `Trễ ${Math.ceil((publishedAt - scheduledAt) / 60_000)} phút`;
-  // Until Threads confirms the post, the second cell explains where the schedule stands.
-  const actual = publication.publishedAt
-    ? formatLocalTime(publication.publishedAt, publication.timeZone)
-    : [jobLabels[publication.status], publication.reason && reasonLabels[publication.reason]]
-        .filter(Boolean)
-        .join(' · ');
-  return `<td>${e(formatLocalTime(publication.scheduledAt, publication.timeZone))}</td><td>${e(actual)}</td><td>${result}</td>`;
+  const { scheduledAt, timeZone } = publication;
+  const scheduled = `<td>${e(formatLocalTime(scheduledAt, timeZone))}</td>`;
+  if (publication.publishedAt === null) {
+    // Until Threads confirms the post, this cell says where the schedule stands.
+    const state = [
+      jobLabels[publication.status],
+      publication.reason && reasonLabels[publication.reason],
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    return `${scheduled}<td>${e(state)}</td><td>—</td>`;
+  }
+  const { publishedAt, onTime } = publication;
+  const lateMinutes = Math.ceil((Date.parse(publishedAt) - Date.parse(scheduledAt)) / 60_000);
+  const result = onTime ? 'Đúng giờ' : `Trễ ${lateMinutes} phút`;
+  return `${scheduled}<td>${e(formatLocalTime(publishedAt, timeZone))}</td><td>${result}</td>`;
 }
 
 function safeLink(url: string, title: string): string {

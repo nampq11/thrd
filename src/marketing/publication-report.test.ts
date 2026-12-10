@@ -32,38 +32,39 @@ describe('on-time publishing report', () => {
   let campaignCode: string;
   let clock: number;
   let publisher: ReturnType<typeof fakePublisher>;
-  let nextPost: number;
-  // The fake publisher keys each post by an ID bound to the draft objective when the draft is scheduled.
-  const postByObjective = new Map<string, string>();
+  // The fake publisher uses the draft objective as the container and post ID, so each draft can
+  // have its own Meta publish time.
   const metaPublishedAt = new Map<string, string>();
 
   function fakePublisher() {
-    const publication = (postId: string) => ({
-      threadsPostId: postId,
-      permalink: `https://www.threads.com/@an_pilot/post/${postId}`,
-      publishedAt: metaPublishedAt.get(postId) ?? evening,
-    });
+    const publication = (postId: string) => {
+      const publishedAt = metaPublishedAt.get(postId);
+      if (!publishedAt) throw new Error(`No Meta publish time bound to post "${postId}"`);
+      return {
+        threadsPostId: postId,
+        permalink: `https://www.threads.com/@an_pilot/post/${encodeURIComponent(postId)}`,
+        publishedAt,
+      };
+    };
     return {
       hasQuota: vi.fn(async () => true),
-      createContainer: vi.fn<ThreadsPublisher['createContainer']>(async (_credentials, content) => {
-        const postId = postByObjective.get(content.objective);
-        if (!postId) throw new Error(`No post bound to draft "${content.objective}"`);
-        return postId;
-      }),
+      createContainer: vi.fn<ThreadsPublisher['createContainer']>(
+        async (_credentials, content) => content.objective
+      ),
       getContainerStatus: vi.fn<ThreadsPublisher['getContainerStatus']>(async () => 'FINISHED'),
       publish: vi.fn<ThreadsPublisher['publish']>(async (_credentials, containerId) => containerId),
       getPublication: vi.fn<ThreadsPublisher['getPublication']>(async (_credentials, postId) =>
         publication(postId)
       ),
       getOwnedPublication: vi.fn<NonNullable<ThreadsPublisher['getOwnedPublication']>>(
-        async (_credentials, postId) => (metaPublishedAt.has(postId) ? publication(postId) : null)
+        async (_credentials, postId) => publication(postId)
       ),
       reconcile: vi.fn<ThreadsPublisher['reconcile']>(async () => ({ status: 'unknown' })),
     } satisfies ThreadsPublisher;
   }
 
-  async function mustAuthenticate(token: string): Promise<MarketingActor> {
-    const actor = await app.accounts.authenticate(token);
+  async function mustAuthenticate(service: MarketingApp, token: string): Promise<MarketingActor> {
+    const actor = await service.accounts.authenticate(token);
     if (!actor) throw new Error('Test actor could not authenticate.');
     return actor;
   }
@@ -85,15 +86,12 @@ describe('on-time publishing report', () => {
     });
   }
 
+  // Threads reports `publishAt` plus `metaDelayMs` as the post's publish time.
   async function schedule(
     objective: string,
-    publishAt = evening,
-    campaign = campaignId,
-    metaDelayMs = 0
+    { publishAt = evening, campaign = campaignId, metaDelayMs = 0 } = {}
   ) {
-    const postId = `post-${++nextPost}`;
-    postByObjective.set(objective, postId);
-    metaPublishedAt.set(postId, plus(publishAt, metaDelayMs));
+    metaPublishedAt.set(objective, plus(publishAt, metaDelayMs));
     const idempotencyKey = randomUUID();
     const created = await createDraft(objective, campaign);
     const approved = await mutate({
@@ -119,15 +117,9 @@ describe('on-time publishing report', () => {
     return result.report;
   }
 
-  function publications() {
-    return readReport().then((report) => report.posts.map((post) => post.publication));
-  }
-
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'thrd-publication-report-'));
     clock = Date.parse('2026-12-09T06:00:00Z');
-    nextPost = 0;
-    postByObjective.clear();
     metaPublishedAt.clear();
     publisher = fakePublisher();
     const options = {
@@ -145,31 +137,38 @@ describe('on-time publishing report', () => {
         }),
       },
     };
-    app = createMarketingApp(options);
-    const { workspace, credential } = await app.accounts.setupWorkspace(setupToken, {
+    // The worker token is an agent credential that only exists after setup, so the app under test
+    // is created last.
+    const setup = createMarketingApp(options);
+    const { workspace, credential } = await setup.accounts.setupWorkspace(setupToken, {
       name: 'Betterwithan (test)',
       timeZone,
     });
-    session = await app.accounts.createWebSession(credential);
-    owner = await mustAuthenticate(session);
-    const authorize = new URL(await app.accounts.beginConnection(owner, workspace.id));
+    session = await setup.accounts.createWebSession(credential);
+    owner = await mustAuthenticate(setup, session);
+    const authorize = new URL(await setup.accounts.beginConnection(owner, workspace.id));
     const state = authorize.searchParams.get('state');
     if (!state) throw new Error('Missing connection state');
     scope = {
       workspaceId: workspace.id,
-      accountId: (await app.accounts.completeConnection(owner, state, 'code')).accountId,
+      accountId: (await setup.accounts.completeConnection(owner, state, 'code')).accountId,
     };
-    const worker = await app.accounts.createAgent(owner, workspace.id, scope.accountId, 'Worker', [
-      'post.publish',
-    ]);
+    const worker = await setup.accounts.createAgent(
+      owner,
+      workspace.id,
+      scope.accountId,
+      'Worker',
+      ['post.publish']
+    );
     reader = await mustAuthenticate(
+      setup,
       (
-        await app.accounts.createAgent(owner, workspace.id, scope.accountId, 'Reader', [
+        await setup.accounts.createAgent(owner, workspace.id, scope.accountId, 'Reader', [
           'report.read',
         ])
       ).credential
     );
-    const campaigns = await app.drafts.createCampaign(owner.actorId, {
+    const campaigns = await setup.drafts.createCampaign(owner.actorId, {
       workspaceId: workspace.id,
       name: 'Ra mắt',
     });
@@ -185,7 +184,7 @@ describe('on-time publishing report', () => {
   });
 
   it('reports a post published within five minutes of its schedule as on time', async () => {
-    const draft = await schedule('Giới thiệu', evening, campaignId, 30_000);
+    const draft = await schedule('Giới thiệu', { metaDelayMs: 30_000 });
     clock = Date.parse(evening);
     expect(await app.runWorker()).toBe(1);
 
@@ -210,7 +209,7 @@ describe('on-time publishing report', () => {
   });
 
   it('counts a post held back by quota as due but late and keeps the reason', async () => {
-    await schedule('Giới thiệu', evening, campaignId, 15 * minute);
+    await schedule('Giới thiệu', { metaDelayMs: 15 * minute });
     publisher.hasQuota.mockResolvedValueOnce(false);
     clock = Date.parse(evening);
     expect(await app.runWorker()).toBe(1);
@@ -247,9 +246,9 @@ describe('on-time publishing report', () => {
   });
 
   it('accepts exactly five minutes, and any Meta timestamp before the schedule, as on time', async () => {
-    await schedule('Đúng năm phút', evening, campaignId, 5 * minute);
+    await schedule('Đúng năm phút', { metaDelayMs: 5 * minute });
     // Only clock skew can put Meta's time before the schedule; lateness is what the pilot measures.
-    await schedule('Đồng hồ lệch', evening, campaignId, -6 * minute);
+    await schedule('Đồng hồ lệch', { metaDelayMs: -6 * minute });
     clock = Date.parse(evening);
     expect(await app.runWorker()).toBe(2);
 
@@ -277,7 +276,7 @@ describe('on-time publishing report', () => {
       expectedRevision: moved.revision,
       schedule: { publishAt: nextEvening, timeZone },
     });
-    const future = await schedule('Ngày mai', nextEvening);
+    const future = await schedule('Ngày mai', { publishAt: nextEvening });
     const unscheduled = await createDraft('Chưa hẹn');
     clock = Date.parse(evening);
     expect(await app.runWorker()).toBe(0);
@@ -330,16 +329,16 @@ describe('on-time publishing report', () => {
     });
 
     // The owner checks Threads and confirms that the second post went live forty minutes late.
-    const postId = postByObjective.get('Mất phản hồi')!;
-    metaPublishedAt.set(postId, plus(evening, 40 * minute));
+    metaPublishedAt.set('Mất phản hồi', plus(evening, 40 * minute));
     clock = Date.parse(plus(evening, 41 * minute));
     const confirmed = await app.resolvePublication(
       owner,
       { ...scope, draftId: uncertain.draftId, expectedRevision: uncertain.revision },
-      { postId }
+      { postId: 'Mất phản hồi' }
     );
     expect(confirmed).toMatchObject({ ok: true, draft: { status: 'published' } });
-    expect(await publications()).toEqual([
+    const report = await readReport();
+    expect(report.posts.map((post) => post.publication)).toEqual([
       expect.objectContaining({ status: 'failed', reason: 'invalid_content' }),
       expect.objectContaining({
         status: 'published',
@@ -348,28 +347,29 @@ describe('on-time publishing report', () => {
         reason: 'manually_confirmed_publication',
       }),
     ]);
-    expect((await readReport()).publishing).toEqual({ due: 2, onTime: 0, withinMinutes: 5 });
+    expect(report.publishing).toEqual({ due: 2, onTime: 0, withinMinutes: 5 });
   });
 
   it('shows scheduled and actual times with an on-time summary on the report page', async () => {
     const server = createMarketingServer(app, 'http://127.0.0.1');
-    const page = async () => {
-      const address = server.address();
-      if (!address || typeof address === 'string') throw new Error('Missing test port');
-      const response = await fetch(`http://127.0.0.1:${address.port}${reportPath}`, {
-        headers: { Cookie: `thrd_marketing=${session}` },
-      });
-      expect(response.status).toBe(200);
-      return response.text();
-    };
     try {
       server.listen(0, '127.0.0.1');
       await once(server, 'listening');
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Missing test port');
+      const page = async () => {
+        const response = await fetch(`http://127.0.0.1:${address.port}${reportPath}`, {
+          headers: { Cookie: `thrd_marketing=${session}` },
+        });
+        expect(response.status).toBe(200);
+        return response.text();
+      };
       expect(await page()).toContain('Chưa có bài đến hạn để tính tỷ lệ đăng đúng giờ.');
 
       await schedule('Cần kiểm tra');
-      await schedule('Trễ', evening, campaignId, 15 * minute);
-      await schedule('Đúng giờ', evening, campaignId, 30_000);
+      // Twenty seconds past the minute: lateness rounds up, so the page says 16.
+      await schedule('Trễ', { metaDelayMs: 15 * minute + 20_000 });
+      await schedule('Đúng giờ', { metaDelayMs: 30_000 });
       await createDraft('Chưa hẹn');
       publisher.publish.mockRejectedValueOnce(new Error('publish timed out'));
       // Jobs run in schedule order: the first loses its publish response, the second waits for quota.
@@ -383,16 +383,12 @@ describe('on-time publishing report', () => {
 
       expect(html).toContain('Đăng đúng giờ: 1/3 bài đến hạn (trong vòng 5 phút sau giờ hẹn).');
       // 13:00 UTC is 20:00 in the workspace zone. Only the time of day is literal; Intl owns the date.
-      const scheduled = /<td>20:00 [^<]*<\/td>/;
-      expect(html).toMatch(
-        new RegExp(
-          `${scheduled.source}<td>Cần kiểm tra trên Threads · Chưa rõ kết quả đăng</td><td>—</td>`
-        )
-      );
-      expect(html).toMatch(
-        new RegExp(`${scheduled.source}<td>20:15 [^<]*<\/td><td>Trễ 15 phút</td>`)
-      );
-      expect(html).toMatch(new RegExp(`${scheduled.source}<td>20:00 [^<]*<\/td><td>Đúng giờ</td>`));
+      const scheduled = /<td>20:00 [^<]*<\/td>/.source;
+      const row = (publishedCell: string, result: string) =>
+        new RegExp(`${scheduled}<td>${publishedCell}</td><td>${result}</td>`);
+      expect(html).toMatch(row('Cần kiểm tra trên Threads · Chưa rõ kết quả đăng', '—'));
+      expect(html).toMatch(row('20:15 [^<]*', 'Trễ 16 phút'));
+      expect(html).toMatch(row('20:00 [^<]*', 'Đúng giờ'));
       expect(html).toContain('<td>—</td><td>—</td><td>—</td>');
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -405,9 +401,9 @@ describe('on-time publishing report', () => {
       name: 'Khác',
     });
     if (!other.ok) throw new Error(other.error.message);
-    await schedule('Trong chiến dịch', evening, campaignId);
-    await schedule('Cũng trong chiến dịch', evening, campaignId);
-    await schedule('Chiến dịch khác', evening, other.campaign.campaignId);
+    await schedule('Trong chiến dịch');
+    await schedule('Cũng trong chiến dịch');
+    await schedule('Chiến dịch khác', { campaign: other.campaign.campaignId });
     clock = Date.parse(evening);
     expect(await app.runWorker()).toBe(3);
 

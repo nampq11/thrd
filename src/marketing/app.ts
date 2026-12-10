@@ -8,13 +8,13 @@ import {
 } from './accounts.js';
 import { MarketingOperationSchema } from './adapter.js';
 import { AttributionService } from './attribution.js';
-import { draftFailure, draftSection } from './draft-store.js';
+import { draftFailure, draftSection, type DraftScope } from './draft-store.js';
 import { DraftService } from './drafts.js';
 import { ExperimentService } from './experiments.js';
 import { readMetaThreadMetrics } from './experiments-meta.js';
 import type { InboxSource } from './inbox-source.js';
 import { InboxService } from './inbox.js';
-import { publicationReport, type ReportScope } from './publication-report.js';
+import { publicationReport } from './publication-report.js';
 import { ProfileService } from './profiles.js';
 import { MarketingReplies } from './replies.js';
 import { SchedulerService, type ScheduledPublisher } from './scheduler.js';
@@ -137,9 +137,8 @@ export function createMarketingApp(options: MarketingOptions) {
       case 'draft.schedule':
       case 'draft.cancelSchedule':
         return scheduler.mutate(actor.actorId, request);
-      case 'report.read': {
+      case 'report.read':
         return readReport(actor, request);
-      }
       case 'experiment.report': {
         if (!(await accounts.authorize(actor, workspaceId, request.accountId, 'report.read'))) {
           return draftFailure('FORBIDDEN', 'Bạn không có quyền xem báo cáo cho tài khoản này.');
@@ -160,7 +159,7 @@ export function createMarketingApp(options: MarketingOptions) {
     }
   }
 
-  async function readReport(actor: MarketingActor, request: ReportScope) {
+  async function readReport(actor: MarketingActor, request: DraftScope & { campaignId?: string }) {
     const { workspaceId, accountId, campaignId } = request;
     if (!(await accounts.authorize(actor, workspaceId, accountId, 'report.read'))) {
       return draftFailure('FORBIDDEN', 'Bạn không có quyền xem báo cáo cho tài khoản này.');
@@ -175,13 +174,13 @@ export function createMarketingApp(options: MarketingOptions) {
     const measured = await attribution.report(workspaceId, accountId);
     const publishing = publicationReport(
       section,
-      { workspaceId, accountId, campaignId: campaign?.campaignId },
+      { workspaceId, accountId, campaignCode: campaign?.campaignCode },
       (options.now?.() ?? new Date()).getTime()
     );
     return {
       ok: true as const,
       report: {
-        ...measured,
+        status: measured.status,
         posts: measured.posts
           .filter((row) => !campaign || row.campaignCode === campaign.campaignCode)
           .map((row) => ({ ...row, publication: publishing.posts.get(row.draftId) ?? null })),
