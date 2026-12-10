@@ -293,19 +293,22 @@ export class ThreadsClient {
   }
 
   async getThreadInsights(threadId: string, params: GetInsightsParams): Promise<ThreadsInsights[]> {
-    const metrics = await this.fetchInsights(`/${threadId}/insights`, params);
-    return metrics.map((metric) => ThreadsInsightsSchema.parse(metric));
+    return this.fetchInsights(`/${threadId}/insights`, params, ThreadsInsightsSchema);
   }
 
   async getUserInsights(params: GetInsightsParams): Promise<ThreadsAccountInsights[]> {
-    const metrics = await this.fetchInsights(`/${this.config.userId}/threads_insights`, params);
-    return metrics.map((metric) => ThreadsAccountInsightsSchema.parse(metric));
+    return this.fetchInsights(
+      `/${this.config.userId}/threads_insights`,
+      params,
+      ThreadsAccountInsightsSchema
+    );
   }
 
-  private async fetchInsights(
+  private async fetchInsights<Insight>(
     path: string,
-    { metric, since, until }: GetInsightsParams
-  ): Promise<unknown[]> {
+    { metric, since, until }: GetInsightsParams,
+    schema: z.ZodType<Insight>
+  ): Promise<Insight[]> {
     const response = await this.client.get<{ data?: unknown[] | null }>(path, {
       params: {
         metric: metric.join(','),
@@ -313,7 +316,8 @@ export class ThreadsClient {
         ...(until && { until }),
       },
     });
-    return response.data.data || [];
+    const metrics = response.data.data || [];
+    return metrics.map((item) => schema.parse(item));
   }
 
   /**
