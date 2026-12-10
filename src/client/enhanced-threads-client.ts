@@ -13,6 +13,7 @@ import type {
   SelectedThreadsUser,
   SelectedThreadsMedia,
   ThreadsInsights,
+  ThreadsAccountInsights,
   ThreadsReplies,
   ThreadsConversation,
   CreateThreadResponse,
@@ -177,7 +178,7 @@ export class EnhancedThreadsClient extends ThreadsClient {
   /**
    * Get user insights with caching
    */
-  override async getUserInsights(params: GetInsightsParams): Promise<ThreadsInsights[]> {
+  override async getUserInsights(params: GetInsightsParams): Promise<ThreadsAccountInsights[]> {
     await this.checkRateLimit();
 
     const cacheKey = `user-insights:${JSON.stringify(params)}`;

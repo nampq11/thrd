@@ -40,18 +40,22 @@ export const ThreadsMediaSchema = z.object({
 export const SelectedThreadsUserSchema = ThreadsUserSchema.partial().required({ id: true });
 export const SelectedThreadsMediaSchema = ThreadsMediaSchema.partial().required({ id: true });
 
-export const ThreadsInsightsSchema = z.object({
+const insightValue = z.object({ value: z.number() });
+const insightMetadata = z.object({
   name: z.string(),
   period: z.string(),
-  values: z.array(
-    z.object({
-      value: z.number(),
-    })
-  ),
   title: z.string().optional(),
   description: z.string().optional(),
   id: z.string().optional(),
 });
+
+export const ThreadsInsightsSchema = insightMetadata.extend({ values: z.array(insightValue) });
+
+// Account results can mix time series with totals for the requested date range.
+export const ThreadsAccountInsightsSchema = z.union([
+  ThreadsInsightsSchema,
+  insightMetadata.extend({ total_value: insightValue }),
+]);
 
 export const ThreadsRepliesSchema = z.object({
   data: z.array(
@@ -108,6 +112,7 @@ export interface ThreadsPage<T extends SelectedThreadsMedia = SelectedThreadsMed
   nextCursor: string | null;
 }
 export type ThreadsInsights = z.infer<typeof ThreadsInsightsSchema>;
+export type ThreadsAccountInsights = z.infer<typeof ThreadsAccountInsightsSchema>;
 export type ThreadsReplies = z.infer<typeof ThreadsRepliesSchema>;
 export type ThreadsConversation = z.infer<typeof ThreadsConversationSchema>;
 export type CreateThreadResponse = z.infer<typeof CreateThreadResponseSchema>;
