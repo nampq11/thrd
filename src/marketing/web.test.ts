@@ -175,6 +175,8 @@ it.each(['CLI', 'MCP'] as const)(
       expect(await create(3)).toMatchObject({ ok: true });
       const { draftId } = first.draft as MarketingDraft;
       const draftPath = `${draftsPath}/${draftId}`;
+      // Both adapters hand back the draft page built from the public origin.
+      expect(first).toMatchObject({ ok: true, editUrl: `${publicOrigin}${draftPath}` });
       const attributionPath = `${base}/attribution`;
       const attribution = await web(attributionPath, { csrf, landingOrigin, appOrigin });
       expect(attribution.status).toBe(200);
@@ -218,6 +220,7 @@ it.each(['CLI', 'MCP'] as const)(
         entryPoint === 'CLI' ? call('draft_read', input) : cli('draft.read', input);
       expect(await readDraft({ ...scope, draftId })).toMatchObject({
         ok: true,
+        editUrl: `${publicOrigin}${draftPath}`,
         draft: { revision: 2, content: { text: `Bản sửa trên web ${landingOrigin}` } },
       });
       expect(
@@ -269,6 +272,7 @@ it.each(['CLI', 'MCP'] as const)(
       ).toBe(303);
       const list = await cli('draft.list', scope);
       expect(await call('draft_list', scope)).toEqual(list);
+      expect(list.editUrls[draftId]).toBe(`${publicOrigin}${draftPath}`);
       expect(list.drafts.map((draft: MarketingDraft) => draft.status).sort()).toEqual([
         'draft',
         'draft',

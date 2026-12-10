@@ -20,13 +20,13 @@ sau khi chạy từng lượt. [Issue #13](https://github.com/nampq11/thrd/issue
 3. Tạo ba nháp bằng `marketing_draft_create` hoặc
    `thrd marketing draft.create --input '<JSON object>' --json`. Dùng ba khóa
    idempotency khác nhau. Gửi lại yêu cầu thứ nhất với cùng khóa và nội dung.
-   Kiểm tra ID trả về giống nhau và tổng số vẫn là ba. Lưu ID, `revision` và
-   `contentRevision` của từng nháp.
-4. Mở nháp thứ nhất trên web, sửa nội dung và lưu. Nếu nháp dùng link Betterwithan,
-   đặt link trong trường **Liên kết** rồi chọn **Dùng URL theo dõi** trước khi
-   duyệt. Đọc lại từ phía agent còn lại. Nội dung và revision phải trùng với trang
-   xem trước. Thử thao tác bằng revision cũ trên một nháp thử và kiểm tra máy chủ
-   trả `REVISION_CONFLICT` khi khóa có quyền tương ứng.
+   Kiểm tra ID trả về giống nhau và tổng số vẫn là ba. Lưu ID, `revision`,
+   `editUrl` và `contentRevision` của từng nháp.
+4. Mở nháp thứ nhất bằng `editUrl` trên web, sửa nội dung và lưu. Nếu nháp dùng
+   link Betterwithan, đặt link trong trường **Liên kết** rồi chọn **Dùng URL theo
+   dõi** trước khi duyệt. Đọc lại từ phía agent còn lại. Nội dung và revision phải
+   trùng với trang xem trước. Thử thao tác bằng revision cũ trên một nháp thử và
+   kiểm tra máy chủ trả `REVISION_CONFLICT` khi khóa có quyền tương ứng.
 5. Duyệt nháp thứ nhất từ bản xem trước trên web. Chọn **Hẹn giờ** lúc 20:00 ngày
    thử theo `Asia/Ho_Chi_Minh`. Kiểm tra qua web và agent có đúng một bài đã hẹn,
    hai nháp, đúng tài khoản và đúng `contentRevision` đã duyệt. Nếu chọn ngày

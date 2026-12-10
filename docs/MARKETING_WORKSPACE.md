@@ -34,6 +34,10 @@ Cấu hình `THRD_MARKETING_URL` và `THRD_MARKETING_TOKEN` khi chạy
 Dùng `workspace.status` hoặc `marketing_workspace_status` để kiểm tra quyền và
 lấy ID chiến dịch. [Ví dụ tiếng Việt cho Skill + CLI và MCP](../skills/threads/references/usage.md)
 
+Mỗi kết quả có bản nháp kèm `editUrl` của trang bản nháp trên web; `draft.list`
+kèm `editUrls` theo ID bản nháp. Gửi liên kết đó cho người dùng khi cần họ xem
+hoặc sửa trên web.
+
 Tạo một khóa riêng có quyền **Xuất bản (worker)** cho tài khoản cần đăng. Đặt
 `THRD_MARKETING_WORKER_TOKEN` bằng khóa đó và chạy `thrd marketing worker` với
 cùng `THRD_MARKETING_DATA_DIR`. Dùng `--once` để xử lý một lượt các lịch đến hạn.

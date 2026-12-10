@@ -22,7 +22,7 @@ Mở **Kết nối trợ lý** trong workspace để lấy URL dịch vụ, mã 
    thrd marketing draft.create --input '{"workspaceId":"ws_betterwithan","accountId":"acct_betterwithan","campaignId":"cmp_launch","idempotencyKey":"create_intro_01","profile":{"profileId":"profile_an","profileVersion":1},"content":{"objective":"Mời người đọc bắt đầu cuộc trò chuyện","text":"Điều gì khiến bạn suy nghĩ hôm nay?","callToAction":"Trò chuyện với An"}}' --json
    ```
 
-   Trên MCP dùng `marketing_draft_create` với cùng đối số JSON. Giữ lại `draftId`, `revision` và liên kết chỉnh sửa mà workspace cung cấp. Khi gửi lại đúng yêu cầu, dùng lại chính `idempotencyKey` để nhận lại kết quả. Dùng khóa mới cho một bài khác.
+   Trên MCP dùng `marketing_draft_create` với cùng đối số JSON. Giữ lại `draftId`, `revision` và `editUrl` trong kết quả. Gửi `editUrl` cho người dùng khi cần họ xem hoặc sửa bản nháp trên web; `draft.list` trả `editUrls` theo `draftId`. Khi gửi lại đúng yêu cầu, dùng lại chính `idempotencyKey` để nhận lại kết quả. Dùng khóa mới cho một bài khác.
 
 3. Đọc lại bằng `marketing draft.read` hoặc `marketing_draft_read` sau khi người dùng sửa trên web. Cho người dùng xem tài khoản, nội dung và giờ đăng. Khi có xác nhận và quyền tương ứng, dùng `draft.approve` hoặc `marketing_draft_approve` với `expectedRevision` của bản đã xem. Hẹn bằng `draft.schedule` hoặc `marketing_draft_schedule` với revision mới sau khi duyệt. Ví dụ, 20:00 tại Việt Nam ngày 12/01/2027 là `{"publishAt":"2027-01-12T13:00:00Z","timeZone":"Asia/Ho_Chi_Minh"}`. Dùng `draft.cancelSchedule` hoặc `marketing_draft_cancel_schedule` với revision hiện tại để hủy lịch khi được yêu cầu.
 

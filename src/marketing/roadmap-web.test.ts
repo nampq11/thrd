@@ -108,23 +108,43 @@ it('serves a public fixture dashboard and removes live tasks resolved through th
     expect(notSignedIn.headers.get('location')).toBe('/');
 
     await operation({ operation: 'inbox.sync' });
-    const { draft } = await operation({
+    const created = await operation({
       operation: 'draft.create',
       campaignId: campaigns.campaign.campaignId,
       idempotencyKey: 'today-draft',
       content: { objective: 'Cần duyệt qua trợ lý', text: 'Nội dung thử' },
     });
+    const { draft } = created;
+    const editUrl = `${publicOrigin}${account}/drafts/${draft.draftId}`;
+    expect(created.editUrl).toBe(editUrl);
     const dashboard = await (await web(`${base}/today`)).text();
+    // The link carries the public origin; swap in the test port to prove its path opens the draft.
+    const linked = await fetch(editUrl.replace(publicOrigin, origin), { headers: auth });
+    expect(await linked.text()).toContain('Xem trước · Phiên bản 1');
     expect(dashboard).toContain(`${account}/drafts/${draft.draftId}`);
     expect(dashboard).toContain(`${account}/inbox/300`);
     expect((await web(`${account}/inbox/300`)).status).toBe(200);
-
-    await operation({
-      operation: 'draft.approve',
-      draftId: draft.draftId,
-      expectedRevision: draft.revision,
-      idempotencyKey: 'today-approve',
+    expect(await operation({ operation: 'draft.read', draftId: draft.draftId })).toMatchObject({
+      editUrl,
     });
+    expect(await operation({ operation: 'draft.list' })).toMatchObject({
+      editUrls: { [draft.draftId]: editUrl },
+    });
+    const missing = await operate({ operation: 'draft.read', draftId: 'draft_missing' });
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({
+      ok: false,
+      error: { code: 'NOT_FOUND', message: 'Draft not found.' },
+    });
+
+    expect(
+      await operation({
+        operation: 'draft.approve',
+        draftId: draft.draftId,
+        expectedRevision: draft.revision,
+        idempotencyKey: 'today-approve',
+      })
+    ).toMatchObject({ editUrl });
     await operation({
       operation: 'inbox.update',
       itemId: '300',

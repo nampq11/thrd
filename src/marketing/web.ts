@@ -11,6 +11,7 @@ import { MarketingAccessError, type MarketingActor, type MarketingPermission } f
 import type { MarketingApp } from './app.js';
 import { replaceLandingLinks } from './attribution-link.js';
 import { AttributionConfigError } from './attribution.js';
+import type { DraftLocation } from './draft-store.js';
 import { parseDraftForm, renderDraftForm, renderDraftPreview } from './draft-view.js';
 import { experimentPage } from './experiments-web.js';
 import {
@@ -659,6 +660,34 @@ function draftMetadata(draft: MarketingDraft): string {
   return `${schedule}${publication}`;
 }
 
+type OperationResult = Awaited<ReturnType<MarketingApp['execute']>>;
+type DraftResult = Extract<OperationResult, { ok: true; draft: MarketingDraft }>;
+type DraftListResult = Extract<OperationResult, { ok: true; drafts: MarketingDraft[] }>;
+type OperationResponse =
+  | Exclude<OperationResult, DraftResult | DraftListResult>
+  | (DraftResult & { editUrl: string })
+  | (DraftListResult & { editUrls: Record<string, string> });
+
+function draftPageUrl(origin: string, draft: DraftLocation): string {
+  return `${origin}${accountPath(draft.workspaceId, draft.accountId)}/drafts/${encodeURIComponent(draft.draftId)}`;
+}
+
+// Only the server knows its public origin and page routes, so agent responses get the web link
+// here instead of in the app. Computing it per response keeps a replayed idempotent result from
+// carrying an origin that was stored with the mutation.
+function withEditUrls(origin: string, result: OperationResult): OperationResponse {
+  if (!result.ok) return result;
+  if ('draft' in result) return { ...result, editUrl: draftPageUrl(origin, result.draft) };
+  if ('drafts' in result)
+    return {
+      ...result,
+      editUrls: Object.fromEntries(
+        result.drafts.map((draft) => [draft.draftId, draftPageUrl(origin, draft)])
+      ),
+    };
+  return result;
+}
+
 export function createMarketingServer(app: MarketingApp, origin: string) {
   const secure = new URL(origin).protocol === 'https:';
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -688,7 +717,8 @@ export function createMarketingServer(app: MarketingApp, origin: string) {
         } as { ok: false; error: MarketingError });
         return;
       }
-      sendJson(res, await app.execute(actor, await jsonBody(req)));
+      const result = await app.execute(actor, await jsonBody(req));
+      sendJson(res, withEditUrls(origin, result));
       return;
     }
     const session = readSession(req);

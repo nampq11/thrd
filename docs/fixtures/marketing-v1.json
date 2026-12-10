@@ -95,7 +95,8 @@
               },
               "status": "draft",
               "approval": null
-            }
+            },
+            "editUrl": "https://thrd.example.com/workspaces/ws_betterwithan/accounts/acct_betterwithan/drafts/draft_intro"
           }
         },
         {
@@ -131,7 +132,8 @@
                 "contentRevision": 1,
                 "approvedAt": "2027-01-11T08:00:00Z"
               }
-            }
+            },
+            "editUrl": "https://thrd.example.com/workspaces/ws_betterwithan/accounts/acct_betterwithan/drafts/draft_intro"
           }
         },
         {
@@ -175,7 +177,8 @@
                 "publishAt": "2027-01-12T13:00:00Z",
                 "timeZone": "Asia/Ho_Chi_Minh"
               }
-            }
+            },
+            "editUrl": "https://thrd.example.com/workspaces/ws_betterwithan/accounts/acct_betterwithan/drafts/draft_intro"
           }
         },
         {
@@ -288,7 +291,8 @@
               },
               "status": "draft",
               "approval": null
-            }
+            },
+            "editUrl": "https://thrd.example.com/workspaces/ws_betterwithan/accounts/acct_betterwithan/drafts/draft_intro"
           }
         },
         {
