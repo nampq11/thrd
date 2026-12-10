@@ -87,10 +87,7 @@ it('links each task to its account or profile and reloads its latest status', as
     drafts: {
       list: vi.fn(async (_, { accountId }) => ({
         ok: true as const,
-        drafts: [
-          ...(accountId === 'account_1' ? [firstDraft] : []),
-          ...(accountId === 'account_2' ? [secondDraft] : []),
-        ],
+        drafts: [firstDraft, secondDraft].filter((draft) => draft.accountId === accountId),
       })),
     },
     scheduler: { list: async (_, { accountId }) => (accountId === 'account_2' ? jobs : []) },

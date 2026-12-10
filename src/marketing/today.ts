@@ -2,7 +2,7 @@ import type { MarketingWorkspace } from '../types/marketing.js';
 import type { MarketingAccounts, MarketingActor, MarketingConnectedAccount } from './accounts.js';
 import type { DraftScope } from './draft-store.js';
 import type { DraftService } from './drafts.js';
-import { accountPath, escapeHtml as e, workspacePath } from './page.js';
+import { accountPath, draftPath, escapeHtml as e, workspacePath } from './page.js';
 import type { ProfileService } from './profiles.js';
 import type { ScheduledJob, SchedulerService } from './scheduler.js';
 
@@ -91,11 +91,11 @@ const connectionWarning = 7 * 24 * 60 * 60 * 1000;
 function connectionIssue(
   account: MarketingConnectedAccount,
   now: number,
-  formatTime: (instant: number) => string
+  viewTime: Intl.DateTimeFormat
 ): string | undefined {
   if (account.connectionStatus !== 'connected') return 'Cần kết nối lại';
   const expiresAt = Date.parse(account.expiresAt);
-  return expiresAt - now <= connectionWarning ? `Hết hạn ${formatTime(expiresAt)}` : undefined;
+  return expiresAt - now <= connectionWarning ? `Hết hạn ${viewTime.format(expiresAt)}` : undefined;
 }
 
 export async function renderTodayPage(
@@ -116,7 +116,7 @@ export async function renderTodayPage(
   const offerDate = new Intl.DateTimeFormat('vi-VN', { timeZone: 'UTC', dateStyle: 'medium' });
   // Only the owner can reconnect, from the workspace page.
   const connections = accounts.flatMap((account) => {
-    const issue = connectionIssue(account, now.getTime(), (instant) => viewTime.format(instant));
+    const issue = connectionIssue(account, now.getTime(), viewTime);
     return issue ? [{ href: base, label: `@${account.username}`, detail: issue }] : [];
   });
   const [accountTasks, offers] = await Promise.all([
@@ -135,7 +135,7 @@ export async function renderTodayPage(
         const approvals: TodayTask[] = [];
         const schedules: TodayTask[] = [];
         for (const draft of result.ok ? result.drafts : []) {
-          const href = `${account}/drafts/${encodeURIComponent(draft.draftId)}`;
+          const href = draftPath(account, draft.draftId);
           const label = draft.content.objective;
           if (draft.status === 'draft') {
             approvals.push({ href, label, detail: `@${username}` });

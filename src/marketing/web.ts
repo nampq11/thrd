@@ -29,6 +29,7 @@ import { handleInboxPage } from './inbox-web.js';
 import type { PostPublication } from './publication-report.js';
 import {
   accountPath,
+  draftPath,
   escapeHtml as e,
   field,
   hidden,
@@ -395,7 +396,7 @@ async function accountPage(
         : e(new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(value));
     const rows = report.posts.map(
       (row) =>
-        `<tr><td><a href="${base}/drafts/${e(row.draftId)}">${e(row.postCode)}</a></td><td>${count(row.arrivals)}</td><td>${count(row.openAppClicks)}</td><td>${count(row.firstMessages)}</td><td>${count(row.firstMessagesPer100Arrivals)}</td>${publicationCells(row.publication)}</tr>`
+        `<tr><td><a href="${draftPath(base, row.draftId)}">${e(row.postCode)}</a></td><td>${count(row.arrivals)}</td><td>${count(row.openAppClicks)}</td><td>${count(row.firstMessages)}</td><td>${count(row.firstMessagesPer100Arrivals)}</td>${publicationCells(row.publication)}</tr>`
     );
     const { due, onTime, withinMinutes } = report.publishing;
     html(
@@ -408,7 +409,7 @@ async function accountPage(
   }
   if (route !== 'drafts') throw new HttpError(404, 'Không tìm thấy trang.');
   const path = `${base}/drafts`;
-  const action = draftId ? `${path}/${encodeURIComponent(draftId)}` : path;
+  const action = draftId ? draftPath(base, draftId) : path;
   if (form) {
     const intent = form.get('intent');
     const idempotencyKey = form.get('idempotencyKey') ?? '';
@@ -422,7 +423,7 @@ async function accountPage(
           ...parseDraftForm(form),
         })
       );
-      redirect(res, `${path}/${encodeURIComponent(result.draft.draftId)}`);
+      redirect(res, draftPath(base, result.draft.draftId));
       return;
     }
     if (!draftId) throw new HttpError(400, 'Cần chọn bản nháp.');
@@ -669,7 +670,7 @@ type OperationResponse =
   | (DraftListResult & { editUrls: Record<string, string> });
 
 function draftPageUrl(origin: string, draft: DraftLocation): string {
-  return `${origin}${accountPath(draft.workspaceId, draft.accountId)}/drafts/${encodeURIComponent(draft.draftId)}`;
+  return origin + draftPath(accountPath(draft.workspaceId, draft.accountId), draft.draftId);
 }
 
 // Only the server knows its public origin and page routes, so agent responses get the web link

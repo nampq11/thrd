@@ -118,8 +118,8 @@ it('serves a public fixture dashboard and removes live tasks resolved through th
     const editUrl = `${publicOrigin}${account}/drafts/${draft.draftId}`;
     expect(created.editUrl).toBe(editUrl);
     const dashboard = await (await web(`${base}/today`)).text();
-    // The link carries the public origin; swap in the test port to prove its path opens the draft.
-    const linked = await fetch(editUrl.replace(publicOrigin, origin), { headers: auth });
+    // The link carries the public origin, so request its path on the test port.
+    const linked = await fetch(`${origin}${new URL(editUrl).pathname}`, { headers: auth });
     expect(await linked.text()).toContain('Xem trước · Phiên bản 1');
     expect(dashboard).toContain(`${account}/drafts/${draft.draftId}`);
     expect(dashboard).toContain(`${account}/inbox/300`);

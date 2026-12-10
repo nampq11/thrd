@@ -3,7 +3,7 @@ import type { MarketingActor } from './accounts.js';
 import { ExperimentReportInput, type Experiment, type ExperimentService } from './experiments.js';
 import type { ThreadMetrics } from './experiments-meta.js';
 import { HttpError } from './http.js';
-import { escapeHtml as e, field, hidden, postForm } from './page.js';
+import { draftPath, escapeHtml as e, field, hidden, postForm } from './page.js';
 
 const threadsUnavailableLabels = {
   excluded: 'Bài không cùng CTA hoặc liên kết đích với thử nghiệm',
@@ -134,7 +134,7 @@ function renderReport(path: string, base: string, report: Report) {
         threads.status === 'available'
           ? `<br><small>Đọc lúc ${e(timestamp.format(new Date(threads.observedAt)))}</small>`
           : `<br><small>${e(threadsUnavailableLabels[threads.reason])}</small>`;
-      return `<tr><th scope="row"><a href="${base}/drafts/${encodeURIComponent(post.draftId)}">${e(post.postCode)}</a> · ${post.variant}</th><td>${e(timestamp.format(new Date(post.startsAt)))} – ${e(timestamp.format(new Date(post.endsAt)))}<br><small>${state}</small></td>${attributionCells}<td>${count(metrics?.views)}</td><td>${interactions || '—'}${threadsNote}</td></tr>`;
+      return `<tr><th scope="row"><a href="${draftPath(base, post.draftId)}">${e(post.postCode)}</a> · ${post.variant}</th><td>${e(timestamp.format(new Date(post.startsAt)))} – ${e(timestamp.format(new Date(post.endsAt)))}<br><small>${state}</small></td>${attributionCells}<td>${count(metrics?.views)}</td><td>${interactions || '—'}${threadsNote}</td></tr>`;
     })
     .join('');
   return `<section><h2>${e(experiment.name)}</h2><p>CTA ${e(experiment.callToAction)} · <a href="${e(experiment.destination)}">Liên kết đích</a> · Cửa sổ ${experiment.windowHours} giờ</p><form method="get" action="${e(path)}">${hidden('experiment', experiment.experimentId)}${field('Ngày thứ Hai bắt đầu tuần', 'weekStart', 'date', weekStart)}<button>Xem tuần</button></form><p>Bài đăng trong kỳ từ ${e(weekStart)} đến trước ${e(weekEndExclusive)} · ${e(timeZone)}</p><p>${comparisonLabels[comparison]} Ngưỡng tham khảo của mỗi biến thể là ${minimums.postsPerVariant} bài đã hết cửa sổ đo và ${minimums.arrivalsPerVariant} phiên đến.</p><div class="table"><table><thead><tr><th>Cách viết</th><th>Bài đã hết kỳ / tổng bài</th><th>Bài có dữ liệu / tổng bài</th><th>Phiên đến</th><th>Lần gửi tin đầu</th><th>Lần gửi đầu / 100 phiên đến</th></tr></thead><tbody>${groupRows}</tbody></table></div></section>${posts.length ? `<section><h2>Kết quả từng bài</h2><p>Phiên đến và lần gửi đầu được tính trong cửa sổ sau khi đăng. Threads cung cấp lượt xem và tương tác cộng dồn đến lúc đọc. Dấu — biểu thị số liệu chưa có.</p><div class="table"><table><thead><tr><th>Mã bài</th><th>Cửa sổ đo</th><th>Phiên đến</th><th>Lần gửi tin đầu</th><th>Lượt xem cộng dồn</th><th>Tương tác cộng dồn</th></tr></thead><tbody>${postRows}</tbody></table></div></section>` : '<p>Chưa có bài đã đăng thuộc thử nghiệm trong tuần này.</p>'}`;
@@ -163,7 +163,7 @@ function assignmentForms(
   const assign = drafts
     .map((draft) => {
       const variant = assignments.get(draft.draftId) ?? '';
-      const link = `<a href="${base}/drafts/${encodeURIComponent(draft.draftId)}">${e(draft.postCode)}</a>`;
+      const link = `<a href="${draftPath(base, draft.draftId)}">${e(draft.postCode)}</a>`;
       if (draft.status === 'scheduled' || draft.status === 'published') {
         const choice = options.find(({ value }) => value === variant)?.text ?? '';
         const status = draft.status === 'scheduled' ? 'Đã hẹn giờ' : 'Đã đăng';
