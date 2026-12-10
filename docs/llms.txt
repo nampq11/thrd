@@ -11,7 +11,7 @@ thrd provides a CLI, MCP server, and agent skill for Meta Threads. Features auto
 - Package: @nampham1106/thrd
 - GitHub: https://github.com/nampq11/threads-mcp
 - Website: https://pegasusheavy.github.io/threads-mcp/
-- npm (after release): https://www.npmjs.com/package/@nampham1106/thrd
+- npm: https://www.npmjs.com/package/@nampham1106/thrd
 - License: MIT (Pegasus Heavy Industries LLC)
 
 ## Key Features
@@ -28,8 +28,8 @@ thrd provides a CLI, MCP server, and agent skill for Meta Threads. Features auto
 
 ## Installation
 
-After the npm release, run `npx @nampham1106/thrd --help` without a global install.
-See [installation from source](https://github.com/nampq11/threads-mcp#installation) before release.
+Run `npx @nampham1106/thrd --help` without a global install.
+See [installation from source](https://github.com/nampq11/threads-mcp#installation) to build locally.
 
 ## Quick Setup (Automatic OAuth)
 
@@ -46,7 +46,7 @@ Edit your Claude Desktop config file:
 - **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
 - **Linux**: `~/.config/Claude/claude_desktop_config.json`
 
-After the npm release, add this configuration with the HTTPS callback settings
+Add this configuration with the HTTPS callback settings
 from the [OAuth setup guide](OAUTH_SETUP.md):
 ```json
 {
@@ -334,7 +334,7 @@ MIT License - Copyright (c) 2025 Pegasus Heavy Industries LLC
 ## Links & Resources
 
 - GitHub: https://github.com/nampq11/threads-mcp
-- npm Package (after release): https://www.npmjs.com/package/@nampham1106/thrd
+- npm Package: https://www.npmjs.com/package/@nampham1106/thrd
 - Issue Tracker: https://github.com/nampq11/threads-mcp/issues
 - Threads API Docs: https://developers.facebook.com/docs/threads
 - MCP Protocol: https://modelcontextprotocol.io/

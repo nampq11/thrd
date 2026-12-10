@@ -82,7 +82,7 @@ That's it! No manual OAuth flow needed. 🎉
 
 ## Installation
 
-### Run with npx (after the npm release)
+### Run with npx
 
 ```bash
 npx @nampham1106/thrd --help
@@ -91,7 +91,7 @@ npx @nampham1106/thrd profile --json
 ```
 
 `npx` runs the CLI without a checkout, pnpm, or a global install. Configure
-OAuth in [`~/.thrd/settings.json`](docs/OAUTH_SETUP.md#sign-in-from-the-cli)
+OAuth in [`~/.thrd/settings.json`](docs/OAUTH_SETUP.md#sign-in-from-the-cli) (v1.3.0+)
 or through environment variables before signing in; the CLI does not load
 `.env` automatically. To put `thrd` on your `PATH` permanently, run
 `npm install -g @nampham1106/thrd` instead.
@@ -113,21 +113,20 @@ pnpm install
 pnpm run build
 ```
 
-To try `npx` before the npm release, build as above, run `pnpm pack`, and pass
+To try your local build with `npx`, run `pnpm pack` and pass
 the resulting archive to `npx`:
 
 ```bash
-npx --yes ./nampham1106-thrd-1.2.0.tgz --help
+npx --yes ./nampham1106-thrd-1.3.0.tgz --help
 ```
 
 ## Configuration
 
 ### Automatic OAuth (Recommended)
 
-The simplest way is to let the server handle OAuth automatically. The `npx`
-examples below require the published npm package. Before release, use
-`"command": "node"` with `"args": ["/absolute/path/to/thrd/dist/index.js"]`
-from a source build.
+The simplest way is to let the server handle OAuth automatically. To run from
+a source build instead of npm, use `"command": "node"` with
+`"args": ["/absolute/path/to/thrd/dist/index.js"]`.
 
 **For Claude Desktop**, edit your config file:
 

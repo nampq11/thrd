@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [1.3.0] - 2026-12-10
+
 - OAuth settings can live in `~/.thrd/settings.json` instead of environment variables. The CLI and local MCP read `appId`, `appSecret`, the callback host, port, TLS files, `redirectUri` and `tokenPath` from the home directory; a complete `THREADS_APP_ID` and `THREADS_APP_SECRET` pair still selects environment-only OAuth and ignores the file.
 - Setting only one of `THREADS_APP_ID` or `THREADS_APP_SECRET` is an error instead of pairing it with the other value from `settings.json`.
 - Unknown keys in `settings.json` are ignored so an older `thrd` keeps working with a file written for a newer release, and invalid settings name the expected type.

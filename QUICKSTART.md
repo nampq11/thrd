@@ -10,7 +10,7 @@ Get up and running with thrd in 5 minutes!
 
 ## Installation
 
-After the npm release, run `npx @nampham1106/thrd --help` without installing globally.
+Run `npx @nampham1106/thrd --help` without installing globally.
 See [CLI usage](README.md#cli-and-agent-skill) for account setup and commands.
 
 For a source checkout:

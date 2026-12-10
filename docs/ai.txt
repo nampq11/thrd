@@ -30,8 +30,8 @@ A production-ready Model Context Protocol (MCP) server that enables AI assistant
 
 ## Installation
 
-After the npm release, run `npx @nampham1106/thrd --help` without a global install.
-Before release, build the source checkout as documented in README.md.
+Run `npx @nampham1106/thrd --help` without a global install.
+To build from source, follow the instructions in README.md.
 
 ### Quick Setup for Claude Desktop
 
@@ -43,7 +43,7 @@ Before release, build the source checkout as documented in README.md.
 
 2. **Configure Claude Desktop**
    - Edit config file (location varies by OS)
-   - After the npm release, add this configuration with the HTTPS callback settings in OAUTH_SETUP.md:
+   - Add this configuration with the HTTPS callback settings in OAUTH_SETUP.md:
 
 ```json
 {
@@ -305,7 +305,7 @@ OAuth URL will be printed to console. Copy and open manually.
 
 - **GitHub**: https://github.com/nampq11/threads-mcp
 - **Website**: https://pegasusheavy.github.io/threads-mcp/
-- **npm (after release)**: https://www.npmjs.com/package/@nampham1106/thrd
+- **npm**: https://www.npmjs.com/package/@nampham1106/thrd
 - **OAuth Guide**: https://github.com/nampq11/threads-mcp/blob/main/docs/OAUTH_SETUP.md
 - **Threads API Docs**: https://developers.facebook.com/docs/threads
 - **MCP Protocol**: https://modelcontextprotocol.io/

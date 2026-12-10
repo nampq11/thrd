@@ -165,7 +165,7 @@ thrd auth status --json
 thrd profile --json
 ```
 
-Without a global install, use `npx @nampham1106/thrd auth login` after the npm release,
+Without a global install, use `npx @nampham1106/thrd auth login`,
 or `pnpm dev auth login` from a source checkout. The command opens the browser
 and processes the callback automatically; do not copy authorization codes to an
 agent. CLI commands never open a browser except for `auth login`. If your session
