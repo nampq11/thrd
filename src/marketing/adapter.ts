@@ -57,13 +57,16 @@ const descriptions: Record<Exclude<MarketingOperationName, 'post.publish'>, stri
   'profile.list': 'List the current confirmed brand profiles in a marketing workspace',
   'draft.create':
     'Create a marketing draft and return its editUrl for review in a browser. Keep the same idempotency key on an identical retry',
-  'draft.edit': 'Edit a marketing draft at the expected revision',
+  'draft.edit': 'Edit a marketing draft at the expected revision and return its editUrl',
   'draft.read': 'Read a marketing draft, its current revision and its editUrl',
   'draft.list':
     'List marketing drafts for a Threads account in this workspace, each with an editUrl under editUrls',
-  'draft.approve': 'Approve the exact marketing draft revision that was previewed',
-  'draft.schedule': 'Schedule or reschedule the approved draft by UTC instant and IANA time zone',
-  'draft.cancelSchedule': 'Cancel an existing schedule at the expected draft revision',
+  'draft.approve':
+    'Approve the exact marketing draft revision that was previewed and return its editUrl',
+  'draft.schedule':
+    'Schedule or reschedule the approved draft by UTC instant and IANA time zone and return its editUrl',
+  'draft.cancelSchedule':
+    'Cancel an existing schedule at the expected draft revision and return its editUrl',
   'report.read': 'Read aggregate marketing results for a Threads account or campaign',
   'experiment.report': 'List writing experiments or read the weekly metrics for one experiment',
   'post.reply': 'Publish a reply from a connected account with explicit reply permission',
