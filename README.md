@@ -215,8 +215,8 @@ thrd posts list --limit 10 --include-pagination --after '<nextCursor>' --json
 
 Pass the returned cursor as `--after`, keep the same `--limit` and `--fields` across pages, and stop when `nextCursor` is `null`. MCP clients use `includePagination: true` and `after` on `threads_get_threads`. With pagination output disabled, both interfaces return the posts array.
 
-Account insights can include daily `values` (such as views) and `total_value`
-for the requested range (such as likes) in the same response.
+Account insights can include daily `values` with `end_time` for views, `total_value`
+for range totals such as likes, and `link_total_values` for clicks in the same response.
 
 Publishing and replying write to Threads immediately. To guard against posting from the wrong account, pass its user ID as `--expected-user-id` in the CLI or `expectedUserId` to the MCP write tool. Append `--help` to a command for all flags, or run `thrd skill` for workflows covering reads, confirmed writes, and error recovery.
 

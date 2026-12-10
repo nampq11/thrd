@@ -16,11 +16,31 @@ const post = {
   permalink: 'https://threads.net/@tester/post/post-id',
   timestamp: '2026-01-01T00:00:00Z',
 };
-const insights = [{ name: 'views', period: 'lifetime', values: [{ value: 100 }] }];
+const postInsights = [{ name: 'views', period: 'lifetime', values: [{ value: 100 }] }];
 const accountInsights = [
-  { name: 'views', period: 'day', values: [{ value: 100 }, { value: 25 }] },
+  {
+    name: 'views',
+    period: 'day',
+    values: [
+      { value: 100, end_time: '2026-01-02T00:00:00+0000' },
+      { value: 120, end_time: '2026-01-03T00:00:00+0000' },
+    ],
+  },
   { name: 'likes', period: 'day', total_value: { value: 0 } },
+  { name: 'replies', period: 'day', total_value: { value: 3 } },
+  { name: 'reposts', period: 'day', total_value: { value: 2 } },
+  { name: 'quotes', period: 'day', total_value: { value: 0 } },
+  { name: 'followers_count', period: 'day', total_value: { value: 1000 } },
+  {
+    name: 'clicks',
+    period: 'day',
+    link_total_values: [
+      { value: 5, link_url: 'https://example.com/' },
+      { value: 2, link_url: 'https://example.com/about' },
+    ],
+  },
 ];
+const accountMetrics = accountInsights.map(({ name }) => name);
 const replies = { data: [{ id: '789', text: 'Thanks!' }] };
 const conversation = { data: [{ id: '456' }, ...replies.data] };
 const published = { id: 'published-post' };
@@ -28,7 +48,7 @@ const graphResponses = new Map<string, unknown>([
   ['/123', profile],
   ['/123/threads', { data: [post] }],
   ['/456', post],
-  ['/456/insights', { data: insights }],
+  ['/456/insights', { data: postInsights }],
   ['/123/threads_insights', { data: accountInsights }],
   ['/456/replies', replies],
   ['/456/conversation', conversation],
@@ -115,20 +135,28 @@ const examples: OperationExample[] = [
   },
   {
     tool: 'threads_get_insights',
-    cli: ['insights', '--metrics', 'views,likes', '--since', '1767225600', '--until', '1767312000'],
-    arguments: { metrics: ['views', 'likes'], since: 1767225600, until: 1767312000 },
+    cli: [
+      'insights',
+      '--metrics',
+      accountMetrics.join(','),
+      '--since',
+      '1767225600',
+      '--until',
+      '1767398400',
+    ],
+    arguments: { metrics: accountMetrics, since: 1767225600, until: 1767398400 },
     result: accountInsights,
     request: {
       method: 'get',
       url: '/123/threads_insights',
-      params: { metric: 'views,likes', since: 1767225600, until: 1767312000 },
+      params: { metric: accountMetrics.join(','), since: 1767225600, until: 1767398400 },
     },
   },
   {
     tool: 'threads_get_insights',
     cli: ['insights', '456', '--metrics', 'views'],
     arguments: { threadId: '456', metrics: ['views'] },
-    result: insights,
+    result: postInsights,
     request: { method: 'get', url: '/456/insights', params: { metric: 'views' } },
   },
   {

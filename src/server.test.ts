@@ -63,7 +63,7 @@ describe('ThreadsMCPServer Integration', () => {
         {
           name: 'followers_count',
           period: 'day',
-          values: [{ value: 1000 }],
+          total_value: { value: 1000 },
         },
       ]),
       getReplies: vi.fn().mockResolvedValue({

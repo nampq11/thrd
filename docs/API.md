@@ -445,9 +445,9 @@ const insights = await client.getThreadInsights('thread-123', {
 });
 ```
 
-#### getUserInsights(params: GetInsightsParams): Promise\<ThreadsInsights[]\>
+#### getUserInsights(params: GetInsightsParams): Promise\<ThreadsAccountInsights[]\>
 
-Get user insights.
+Get account insights. Views return daily `values` with `end_time`. Engagement totals and follower count return `total_value`. Clicks return `link_total_values` with counts per URL.
 
 ```typescript
 const insights = await client.getUserInsights({
@@ -546,11 +546,24 @@ interface CreateThreadParams {
 interface ThreadsInsights {
   name: string;
   period: string;
-  values: { value: number }[];
+  values: { value: number; end_time?: string }[];
   title?: string;
   description?: string;
   id?: string;
 }
+```
+
+### ThreadsAccountInsights
+
+```typescript
+type InsightMetadata = Omit<ThreadsInsights, 'values'>;
+
+type ThreadsAccountInsights = InsightMetadata &
+  (
+    | { values: ThreadsInsights['values'] }
+    | { total_value: { value: number } }
+    | { link_total_values: { value: number; link_url: string }[] }
+  );
 ```
 
 ---

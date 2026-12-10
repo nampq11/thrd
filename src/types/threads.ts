@@ -49,12 +49,17 @@ const insightMetadata = z.object({
   id: z.string().optional(),
 });
 
-export const ThreadsInsightsSchema = insightMetadata.extend({ values: z.array(insightValue) });
+export const ThreadsInsightsSchema = insightMetadata.extend({
+  values: z.array(insightValue.extend({ end_time: z.string().optional() })),
+});
 
-// Account results can mix time series with totals for the requested date range.
+// Account metrics return a time series, a range total, or per-link totals.
 export const ThreadsAccountInsightsSchema = z.union([
   ThreadsInsightsSchema,
   insightMetadata.extend({ total_value: insightValue }),
+  insightMetadata.extend({
+    link_total_values: z.array(insightValue.extend({ link_url: z.string() })),
+  }),
 ]);
 
 export const ThreadsRepliesSchema = z.object({
