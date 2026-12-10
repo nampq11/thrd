@@ -32,7 +32,7 @@ cập của tiến trình vận hành vì thư mục có thông tin kết nối 
 Cấu hình `THRD_MARKETING_URL` và `THRD_MARKETING_TOKEN` khi chạy
 `thrd marketing mcp` qua stdio hoặc `thrd marketing <operation> --input '<JSON object>' --json`.
 Dùng `workspace.status` hoặc `marketing_workspace_status` để kiểm tra quyền và
-lấy ID chiến dịch. [Ví dụ tiếng Việt cho Skill + CLI và MCP](../skills/threads/references/usage.md)
+lấy ID chiến dịch. [English examples for the Threads skill, CLI, and MCP](../skills/threads/references/usage.md)
 
 Mỗi kết quả có bản nháp kèm `editUrl` của trang bản nháp trên web; `draft.list`
 kèm `editUrls` theo ID bản nháp. Gửi liên kết đó cho người dùng khi cần họ xem
