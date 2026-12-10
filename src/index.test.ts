@@ -2,7 +2,7 @@ import { execFile as execFileCallback } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -41,6 +41,16 @@ async function writeSettings(contents: string, base = home) {
   const directory = join(base, '.thrd');
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, 'settings.json'), contents);
+}
+
+async function saveOAuthToken(path: string, appId: string, userId = '123'): Promise<Date> {
+  const expiresAt = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(
+    path,
+    JSON.stringify({ appId, accessToken: 'test-token', userId, expiresAt: expiresAt.getTime() })
+  );
+  return expiresAt;
 }
 
 describe('thrd executable', () => {
@@ -97,17 +107,7 @@ describe('thrd executable', () => {
     } else {
       Object.assign(env, { THREADS_APP_ID: 'app', THREADS_APP_SECRET: 'secret' });
     }
-    const expiresAt = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
-    await mkdir(credentialsDir, { recursive: true });
-    await writeFile(
-      tokenPath,
-      JSON.stringify({
-        appId: 'app',
-        accessToken: 'test-token',
-        userId: '123',
-        expiresAt: expiresAt.getTime(),
-      })
-    );
+    const expiresAt = await saveOAuthToken(tokenPath, 'app');
     const { stdout, stderr } = await run('auth', 'status', '--json');
     expect(stderr).toBe('');
     expect(JSON.parse(stdout)).toEqual({
@@ -133,22 +133,30 @@ describe('thrd executable', () => {
     }
   });
 
-  it('allows environment values to override settings without mixing auth modes', async () => {
-    const tokenPath = join(home, 'oauth.json');
-    await writeSettings(JSON.stringify({ appId: 'file-app', appSecret: 'secret', tokenPath }));
-    await writeFile(
-      tokenPath,
-      JSON.stringify({
-        appId: 'env-app',
-        accessToken: 'test-token',
-        userId: '123',
-        expiresAt: Date.now() + 60 * 24 * 60 * 60 * 1000,
-      })
-    );
-    env.THREADS_APP_ID = 'env-app';
-    const oauth = await run('auth', 'status', '--json');
-    expect(JSON.parse(oauth.stdout)).toMatchObject({ method: 'oauth', userId: '123' });
+  it.each([
+    ['THREADS_APP_ID', 'env-value'],
+    ['THREADS_APP_SECRET', 'file-app'],
+  ])(
+    'rejects %s alone instead of completing the pair from the file',
+    async (partial, tokenAppId) => {
+      const tokenPath = join(home, 'oauth.json');
+      await writeSettings(
+        JSON.stringify({ appId: 'file-app', appSecret: 'file-secret', tokenPath })
+      );
+      await saveOAuthToken(tokenPath, tokenAppId);
+      env[partial] = 'env-value';
+      await expect(run('auth', 'status', '--json')).rejects.toMatchObject({
+        code: 1,
+        stdout: '',
+        stderr: expect.stringContaining('Set both THREADS_APP_ID and THREADS_APP_SECRET'),
+      });
+    }
+  );
 
+  it('ranks a complete environment pair above manual credentials and the settings file', async () => {
+    await writeSettings(JSON.stringify({ appId: 'file-app', appSecret: 'file-secret' }));
+    // A partial pair cannot select OAuth, so complete manual credentials win over the file.
+    env.THREADS_APP_ID = 'env-app';
     Object.assign(env, { THREADS_ACCESS_TOKEN: 'manual-token', THREADS_USER_ID: '456' });
     const manual = await run('auth', 'status', '--json');
     expect(JSON.parse(manual.stdout)).toEqual({ method: 'token', userId: '456' });
@@ -156,15 +164,7 @@ describe('thrd executable', () => {
     env.THREADS_APP_SECRET = 'env-secret';
     const envTokenPath = join(home, 'env-oauth.json');
     env.THREADS_TOKEN_PATH = envTokenPath;
-    await writeFile(
-      envTokenPath,
-      JSON.stringify({
-        appId: 'env-app',
-        accessToken: 'env-token',
-        userId: '789',
-        expiresAt: Date.now() + 60 * 24 * 60 * 60 * 1000,
-      })
-    );
+    await saveOAuthToken(envTokenPath, 'env-app', '789');
     await writeSettings('{invalid settings');
     const explicitOAuth = await run('auth', 'status', '--json');
     expect(JSON.parse(explicitOAuth.stdout)).toMatchObject({ method: 'oauth', userId: '789' });
@@ -183,6 +183,25 @@ describe('thrd executable', () => {
       stdout: '',
       stderr: expect.stringContaining(join('.thrd', 'settings.json')),
       message: expect.not.stringContaining('do-not-print-this'),
+    });
+  });
+
+  it('ignores unknown settings keys so older binaries read files from newer releases', async () => {
+    const tokenPath = join(home, 'oauth.json');
+    await writeSettings(
+      JSON.stringify({ appId: 'app', appSecret: 'secret', tokenPath, futureKey: { nested: true } })
+    );
+    await saveOAuthToken(tokenPath, 'app');
+    const { stdout, stderr } = await run('auth', 'status', '--json');
+    expect(stderr).toBe('');
+    expect(JSON.parse(stdout)).toMatchObject({ method: 'oauth', userId: '123' });
+  });
+
+  it('names the expected type for mistyped settings', async () => {
+    await writeSettings('{"oauthPort":"48810"}');
+    await expect(run('auth', 'status', '--json')).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('Check: oauthPort (expected number).'),
     });
   });
 

@@ -144,12 +144,16 @@ out of version control. `tlsCert`, `tlsKey`, and optional `tokenPath` must be
 absolute paths. Use `tokenPath` to choose where `thrd auth login` saves the
 session, for example `/home/you/.thrd/auth.json`. An optional `redirectUri`
 overrides the URL derived from `oauthHost`, `oauthPort`, and TLS.
+Keys this version does not know are ignored, so one file works across `thrd` versions.
 
 Neither CLI nor MCP reads a project-local `settings.json`. A complete
 `THREADS_APP_ID` and `THREADS_APP_SECRET` environment pair keeps the existing
-environment-only OAuth behavior. Otherwise, environment variables override
-individual file values, so you can omit `appSecret` from the file and supply
-`THREADS_APP_SECRET` separately. Manual token authentication still uses
+environment-only OAuth behavior and does not read the file. Set both or
+neither: a lone `THREADS_APP_ID` or `THREADS_APP_SECRET` is an error because it
+could pair one app's ID with another app's secret. With the file in use,
+`THREADS_OAUTH_HOST`, `THREADS_OAUTH_PORT`, `THREADS_TLS_CERT`, `THREADS_TLS_KEY`,
+`THREADS_REDIRECT_URI`, and `THREADS_TOKEN_PATH` still override the matching file
+values. Manual token authentication still uses
 `THREADS_ACCESS_TOKEN` and `THREADS_USER_ID`. Unset both before switching to
 OAuth from the file so `thrd` does not use a different account than intended.
 
