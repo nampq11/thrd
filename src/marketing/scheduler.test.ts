@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { draftSection } from './draft-store.js';
+import { MetaThreadsPublisher } from './meta-publisher.js';
 import {
   cancelDraftScheduleForEdit,
   PublishingError,
@@ -182,6 +183,43 @@ describe('publishing schedule and worker', () => {
     expect(await new SchedulerService(store, options).runDue('worker')).toBe(0);
     expect(publisher.publish).toHaveBeenCalledTimes(1);
   });
+
+  it.each([401, 429])(
+    'requires review when HTTP %i does not prove Meta rejected the publish request',
+    async (status) => {
+      const fetcher = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          Response.json({ data: [{ quota_usage: 1, config: { quota_total: 100 } }] })
+        )
+        .mockResolvedValueOnce(Response.json({ id: '4567' }))
+        .mockResolvedValueOnce(Response.json({ status: 'FINISHED' }))
+        .mockResolvedValueOnce(new Response('Upstream response unavailable', { status }))
+        .mockResolvedValueOnce(Response.json({ status: 'FINISHED' }));
+      options.publisher = new MetaThreadsPublisher(fetcher);
+      options.invalidatePublishingCredentials = vi.fn(async () => {});
+
+      await schedule();
+      await scheduler.runDue('worker');
+
+      expect(String(fetcher.mock.calls.at(-1)?.[0])).toBe(
+        'https://graph.threads.net/v1.0/4567?fields=status'
+      );
+      expect((await history())[0]).toMatchObject({
+        status: 'needs_review',
+        dispatchStarted: true,
+        history: expect.arrayContaining([
+          expect.objectContaining({ reason: 'publish_outcome_unknown' }),
+        ]),
+      });
+      expect(options.invalidatePublishingCredentials).not.toHaveBeenCalled();
+      clock += 15_000;
+      expect(await new SchedulerService(store, options).runDue('worker')).toBe(0);
+      expect(
+        fetcher.mock.calls.filter(([url]) => String(url).endsWith('/threads_publish'))
+      ).toHaveLength(1);
+    }
+  );
 
   it.each([
     { reason: 'reconnect', status: 'reconnecting', delay: 1_000 },

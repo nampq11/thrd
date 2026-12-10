@@ -32,6 +32,7 @@ const publicationResponse = idResponse.extend({
 });
 const graphErrorResponse = z.object({ error: z.object({ code: z.number() }) });
 
+const publishEndpoint = 'threads_publish';
 const publicationFields = 'id,permalink,timestamp';
 const threadLinkPattern =
   /^https:\/\/(?:www\.)?threads\.(?:com|net)\/@([a-z0-9_.]+)\/post\/([a-z0-9_-]+)\/?(?:[?#].*)?$/i;
@@ -106,7 +107,12 @@ export class MetaThreadsPublisher implements ThreadsPublisher {
 
   async publish(credentials: PublishingCredentials, containerId: string): Promise<string> {
     const body = new URLSearchParams({ creation_id: graphId.parse(containerId) });
-    const data = await this.request(credentials, `${credentials.userId}/threads_publish`, {}, body);
+    const data = await this.request(
+      credentials,
+      `${credentials.userId}/${publishEndpoint}`,
+      {},
+      body
+    );
     return idResponse.parse(data).id;
   }
 
@@ -184,14 +190,16 @@ export class MetaThreadsPublisher implements ThreadsPublisher {
     const data: unknown = await response.json().catch(() => null);
     if (response.ok) return data;
 
-    const error = graphErrorResponse.safeParse(data);
-    const code = error.success ? error.data.error.code : undefined;
     const clientRejection = response.status >= 400 && response.status < 500;
-    if (response.status === 401 || (clientRejection && code === 190))
+    const error = graphErrorResponse.safeParse(data);
+    const code = clientRejection && error.success ? error.data.error.code : undefined;
+    // A gateway response alone cannot show whether Graph received a publish request.
+    const classifyByStatus = !path.endsWith(`/${publishEndpoint}`);
+    if (code === 190 || (classifyByStatus && response.status === 401))
       throw new PublishingError('reconnect');
     if (
-      response.status === 429 ||
-      (clientRejection && code !== undefined && [4, 17, 32, 613].includes(code))
+      (code !== undefined && [4, 17, 32, 613].includes(code)) ||
+      (classifyByStatus && response.status === 429)
     ) {
       throw new PublishingError('quota');
     }
