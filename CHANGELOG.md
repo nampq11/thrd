@@ -7,9 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-- Renamed the project to thrd and added the `thrd` CLI command. Existing MCP configurations can continue using `threads-mcp`.
-- Added the marketing workspace for Threads: web review and exact-revision approval, scheduling by IANA time zone, the same drafts through MCP and CLI, a Today dashboard, reply inbox, writing experiments and per-post attribution reports with on-time publishing.
-- Marketing agents get the draft page link (`editUrl`) in MCP and CLI responses, and the Today dashboard warns about Threads connections that need reconnecting or expire within seven days.
+- OAuth settings can live in `~/.thrd/settings.json` instead of environment variables. The CLI and local MCP read `appId`, `appSecret`, the callback host, port, TLS files, `redirectUri` and `tokenPath` from the home directory; a complete `THREADS_APP_ID` and `THREADS_APP_SECRET` pair still selects environment-only OAuth and ignores the file.
+- Setting only one of `THREADS_APP_ID` or `THREADS_APP_SECRET` is an error instead of pairing it with the other value from `settings.json`.
+- Unknown keys in `settings.json` are ignored so an older `thrd` keeps working with a file written for a newer release, and invalid settings name the expected type.
+- `pnpm check:package` verifies the packed file list against the compiler output and runs `thrd --help` from a scratch install of the tarball through `npm exec`.
+
+## [1.2.0] - 2026-12-10
+
+### Added
+
+- **Threads CLI and agent skill** - the `thrd` command with MCP parity and a skill guide for agents.
+- **Marketing workspace for Threads** - web review and exact-revision approval, scheduling by IANA time zone, the same drafts through MCP and CLI, a Today dashboard, reply inbox, writing experiments and per-post attribution reports with on-time publishing. Agents get the draft page link (`editUrl`) in MCP and CLI responses, and the Today dashboard warns about Threads connections that need reconnecting or expire within seven days.
+- **Plugins for Claude Code and Codex** - a `thrd` plugin that packages the Threads skill for both agents, with marketplace listings.
+
+### Changed
+
+- Renamed the project to thrd and published it to npm as `@nampham1106/thrd`. Existing MCP configurations can continue using `threads-mcp`.
+
+### Fixed
+
+- The OAuth callback runs over HTTPS on a configurable host (`THREADS_OAUTH_HOST`, `THREADS_TLS_CERT`, `THREADS_TLS_KEY`, `THREADS_REDIRECT_URI`, `THREADS_OAUTH_PORT`), so the redirect URI can be registered with Meta and the automatic flow completes.
+- Hardened OAuth sessions and npm packaging.
+- Thread reads support selected fields and follow the pagination cursor from the `next` link.
+- `validateToken` requests the username, so a valid token is no longer rejected.
+- `media_type` accepts any string, so posts with `TEXT_POST`, `REPOST_FACADE`, `AUDIO` or newer Meta values no longer fail validation.
+- Marketing fixes: drafts affected by profile updates are listed, ambiguous publish rejections are reconciled, attribution visit IDs are canonicalized, and failed syncs and insights reads are reported instead of hidden.
 
 ## [1.1.1] - 2025-12-15
 

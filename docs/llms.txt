@@ -8,10 +8,10 @@ thrd provides a CLI, MCP server, and agent skill for Meta Threads. Features auto
 
 ## Repository
 
-- Package: @pegasusheavy/threads-mcp
+- Package: @nampham1106/thrd
 - GitHub: https://github.com/nampq11/threads-mcp
 - Website: https://pegasusheavy.github.io/threads-mcp/
-- npm: https://www.npmjs.com/package/@pegasusheavy/threads-mcp
+- npm (after release): https://www.npmjs.com/package/@nampham1106/thrd
 - License: MIT (Pegasus Heavy Industries LLC)
 
 ## Key Features
@@ -28,18 +28,15 @@ thrd provides a CLI, MCP server, and agent skill for Meta Threads. Features auto
 
 ## Installation
 
-```bash
-npm install @pegasusheavy/threads-mcp
-# or
-pnpm add @pegasusheavy/threads-mcp
-```
+After the npm release, run `npx @nampham1106/thrd --help` without a global install.
+See [installation from source](https://github.com/nampq11/threads-mcp#installation) before release.
 
 ## Quick Setup (Automatic OAuth)
 
 ### 1. Create Meta App
 - Visit https://developers.facebook.com/
 - Create app, add Threads API product
-- Add OAuth redirect URI: `http://localhost:48810/callback`
+- Follow the [OAuth setup guide](OAUTH_SETUP.md) to register the HTTPS redirect URI
 - Get your App ID and App Secret
 
 ### 2. Configure Claude Desktop
@@ -49,16 +46,20 @@ Edit your Claude Desktop config file:
 - **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
 - **Linux**: `~/.config/Claude/claude_desktop_config.json`
 
-Add this configuration:
+After the npm release, add this configuration with the HTTPS callback settings
+from the [OAuth setup guide](OAUTH_SETUP.md):
 ```json
 {
   "mcpServers": {
     "threads": {
       "command": "npx",
-      "args": ["-y", "@pegasusheavy/threads-mcp"],
+      "args": ["-y", "@nampham1106/thrd"],
       "env": {
         "THREADS_APP_ID": "your-app-id",
-        "THREADS_APP_SECRET": "your-app-secret"
+        "THREADS_APP_SECRET": "your-app-secret",
+        "THREADS_OAUTH_HOST": "threads-mcp.meta",
+        "THREADS_TLS_CERT": "/absolute/path/to/threads-mcp.meta.pem",
+        "THREADS_TLS_KEY": "/absolute/path/to/threads-mcp.meta-key.pem"
       }
     }
   }
@@ -95,7 +96,10 @@ Try these with Claude Desktop after installing:
 - "What are my most engaged threads this week?"
 - "Create a thread with an image about AI"
 
-## Usage Examples
+## Legacy Client Examples
+
+The examples below refer to the upstream `@pegasusheavy/threads-mcp` package,
+not the `thrd` CLI. For current usage, see [CLI and MCP](https://github.com/nampq11/threads-mcp#usage).
 
 ### Basic Client Usage
 ```typescript
@@ -330,7 +334,7 @@ MIT License - Copyright (c) 2025 Pegasus Heavy Industries LLC
 ## Links & Resources
 
 - GitHub: https://github.com/nampq11/threads-mcp
-- npm Package: https://www.npmjs.com/package/@pegasusheavy/threads-mcp
+- npm Package (after release): https://www.npmjs.com/package/@nampham1106/thrd
 - Issue Tracker: https://github.com/nampq11/threads-mcp/issues
 - Threads API Docs: https://developers.facebook.com/docs/threads
 - MCP Protocol: https://modelcontextprotocol.io/

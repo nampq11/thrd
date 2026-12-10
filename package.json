@@ -1,7 +1,11 @@
 {
-  "name": "@pegasusheavy/threads-mcp",
-  "version": "1.1.1",
+  "name": "@nampham1106/thrd",
+  "version": "1.2.0",
   "description": "thrd is a CLI, MCP server, and agent skill for Meta Threads",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nampq11/threads-mcp.git"
+  },
   "type": "module",
   "main": "dist/index.js",
   "files": [

@@ -53,7 +53,7 @@ The server provides the following MCP tools:
 Before you begin, you'll need:
 
 1. **Node.js 18+** - [Download here](https://nodejs.org/)
-2. **pnpm** - Install with `npm install -g pnpm`
+2. **pnpm (source builds only)** - Install with `npm install -g pnpm`
 3. **Meta Developer Account** - [Sign up here](https://developers.facebook.com/)
 4. **Threads Account** - Your personal Threads account
 5. **OAuth 2.0 Credentials** - See [OAuth Setup Guide](docs/OAUTH_SETUP.md)
@@ -82,11 +82,22 @@ That's it! No manual OAuth flow needed. 🎉
 
 ## Installation
 
-### From npm (when published)
+### Run with npx (after the npm release)
 
 ```bash
-pnpm install -g @pegasusheavy/threads-mcp
+npx @nampham1106/thrd --help
+npx @nampham1106/thrd auth login
+npx @nampham1106/thrd profile --json
 ```
+
+`npx` runs the CLI without a checkout, pnpm, or a global install. Configure
+OAuth in [`~/.thrd/settings.json`](docs/OAUTH_SETUP.md#sign-in-from-the-cli)
+or through environment variables before signing in; the CLI does not load
+`.env` automatically. To put `thrd` on your `PATH` permanently, run
+`npm install -g @nampham1106/thrd` instead.
+
+`@nampham1106/thrd` is this fork's npm package. The older `@pegasusheavy/threads-mcp`
+package is separate; existing installations of it are not changed.
 
 ### From Source
 
@@ -102,11 +113,21 @@ pnpm install
 pnpm run build
 ```
 
+To try `npx` before the npm release, build as above, run `pnpm pack`, and pass
+the resulting archive to `npx`:
+
+```bash
+npx --yes ./nampham1106-thrd-1.2.0.tgz --help
+```
+
 ## Configuration
 
 ### Automatic OAuth (Recommended)
 
-The simplest way is to let the server handle OAuth automatically:
+The simplest way is to let the server handle OAuth automatically. The `npx`
+examples below require the published npm package. Before release, use
+`"command": "node"` with `"args": ["/absolute/path/to/thrd/dist/index.js"]`
+from a source build.
 
 **For Claude Desktop**, edit your config file:
 
@@ -119,7 +140,7 @@ The simplest way is to let the server handle OAuth automatically:
   "mcpServers": {
     "threads": {
       "command": "npx",
-      "args": ["-y", "@pegasusheavy/threads-mcp"],
+      "args": ["-y", "@nampham1106/thrd"],
       "env": {
         "THREADS_APP_ID": "your-app-id",
         "THREADS_APP_SECRET": "your-app-secret",
@@ -147,7 +168,7 @@ If you prefer to use pre-generated tokens:
   "mcpServers": {
     "threads": {
       "command": "npx",
-      "args": ["-y", "@pegasusheavy/threads-mcp"],
+      "args": ["-y", "@nampham1106/thrd"],
       "env": {
         "THREADS_ACCESS_TOKEN": "your-long-lived-token",
         "THREADS_USER_ID": "your-user-id"
@@ -163,7 +184,7 @@ See [OAuth Setup Guide](docs/OAUTH_SETUP.md) for manual OAuth flow instructions.
 
 ### CLI and Agent Skill
 
-After [setting up Meta OAuth and the HTTPS callback](docs/OAUTH_SETUP.md#step-3-configure-https-for-the-redirect-uri), set the same `THREADS_APP_ID` and `THREADS_APP_SECRET` in your terminal and MCP host. Use a build that includes the CLI:
+After [setting up Meta OAuth and the HTTPS callback](docs/OAUTH_SETUP.md#step-3-configure-https-for-the-redirect-uri), put the account settings in [`~/.thrd/settings.json`](docs/OAUTH_SETUP.md#sign-in-from-the-cli) or set the same OAuth environment variables in your terminal and MCP host:
 
 ```bash
 thrd auth login

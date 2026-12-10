@@ -5,10 +5,15 @@ Get up and running with thrd in 5 minutes!
 ## Prerequisites
 
 - Node.js 18 or higher
-- pnpm installed (`npm install -g pnpm`)
+- pnpm installed for source builds (`npm install -g pnpm`)
 - Threads API access token and user ID
 
 ## Installation
+
+After the npm release, run `npx @nampham1106/thrd --help` without installing globally.
+See [CLI usage](README.md#cli-and-agent-skill) for account setup and commands.
+
+For a source checkout:
 
 ```bash
 git clone https://github.com/nampq11/threads-mcp.git thrd
@@ -23,7 +28,7 @@ pnpm build
 
 ## Configuration
 
-Create a `.env` file or export environment variables:
+Export environment variables in the terminal that runs the CLI:
 
 ```bash
 export THREADS_ACCESS_TOKEN="your-access-token-here"
@@ -217,4 +222,3 @@ node dist/index.js
 ---
 
 Happy coding! 🚀
-

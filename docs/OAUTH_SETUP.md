@@ -81,14 +81,20 @@ Edit your Claude Desktop configuration file:
 **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
 **Linux**: `~/.config/Claude/claude_desktop_config.json`
 
-Add this configuration:
+If Claude Desktop runs under the same OS account as the CLI, it can use the
+same [`~/.thrd/settings.json`](#sign-in-from-the-cli) and saved session. In the
+configuration below, omit the entire `env` block to use the file. Use a release
+that supports the settings file, or build from source and use `"command": "node"`
+with `"args": ["/absolute/path/to/thrd/dist/index.js"]`.
+
+To configure MCP without a settings file, keep the `env` block:
 
 ```json
 {
   "mcpServers": {
     "threads": {
       "command": "npx",
-      "args": ["-y", "@pegasusheavy/threads-mcp"],
+      "args": ["-y", "@nampham1106/thrd"],
       "env": {
         "THREADS_APP_ID": "your-app-id-here",
         "THREADS_APP_SECRET": "your-app-secret-here",
@@ -119,7 +125,39 @@ Add this configuration:
 
 ## Sign in from the CLI
 
-Complete steps 1–4 above. In your own terminal, set `THREADS_APP_ID`, `THREADS_APP_SECRET` and the HTTPS callback settings. With a build that supports the CLI:
+Complete steps 1–4 above. Create `~/.thrd/settings.json` in your **home directory**
+so the CLI and local MCP can use it from any working directory:
+
+```json
+{
+  "appId": "your-threads-app-id",
+  "appSecret": "your-threads-app-secret",
+  "oauthHost": "threads-mcp.meta",
+  "oauthPort": 48810,
+  "tlsCert": "/absolute/path/to/threads-mcp.meta.pem",
+  "tlsKey": "/absolute/path/to/threads-mcp.meta-key.pem"
+}
+```
+
+Keep the file private (`chmod 600 ~/.thrd/settings.json` on Linux or macOS) and
+out of version control. `tlsCert`, `tlsKey`, and optional `tokenPath` must be
+absolute paths. Use `tokenPath` to choose where `thrd auth login` saves the
+session, for example `/home/you/.thrd/auth.json`. An optional `redirectUri`
+overrides the URL derived from `oauthHost`, `oauthPort`, and TLS.
+Keys this version does not know are ignored, so one file works across `thrd` versions.
+
+Neither CLI nor MCP reads a project-local `settings.json`. A complete
+`THREADS_APP_ID` and `THREADS_APP_SECRET` environment pair keeps the existing
+environment-only OAuth behavior and does not read the file. Set both or
+neither: a lone `THREADS_APP_ID` or `THREADS_APP_SECRET` is an error because it
+could pair one app's ID with another app's secret. With the file in use,
+`THREADS_OAUTH_HOST`, `THREADS_OAUTH_PORT`, `THREADS_TLS_CERT`, `THREADS_TLS_KEY`,
+`THREADS_REDIRECT_URI`, and `THREADS_TOKEN_PATH` still override the matching file
+values. Manual token authentication still uses
+`THREADS_ACCESS_TOKEN` and `THREADS_USER_ID`. Unset both before switching to
+OAuth from the file so `thrd` does not use a different account than intended.
+
+Once configured, run:
 
 ```bash
 thrd auth login
@@ -127,7 +165,11 @@ thrd auth status --json
 thrd profile --json
 ```
 
-With a source checkout, use `pnpm dev auth login`. The command opens the browser and processes the callback automatically; do not copy authorization codes to an agent. CLI commands never open a browser except for `auth login`. If your session has expired or been revoked, sign in again.
+Without a global install, use `npx @nampham1106/thrd auth login` after the npm release,
+or `pnpm dev auth login` from a source checkout. The command opens the browser
+and processes the callback automatically; do not copy authorization codes to an
+agent. CLI commands never open a browser except for `auth login`. If your session
+has expired or been revoked, sign in again.
 
 ### Using Tokens Manually
 
@@ -138,7 +180,7 @@ If you already have a token, use `THREADS_ACCESS_TOKEN` and `THREADS_USER_ID` in
   "mcpServers": {
     "threads": {
       "command": "npx",
-      "args": ["-y", "@pegasusheavy/threads-mcp"],
+      "args": ["-y", "@nampham1106/thrd"],
       "env": {
         "THREADS_ACCESS_TOKEN": "your-long-lived-token",
         "THREADS_USER_ID": "your-user-id"
@@ -158,7 +200,13 @@ If you already have a token, use `THREADS_ACCESS_TOKEN` and `THREADS_USER_ID` in
 
 ### Token Storage
 
-Both modes use `~/.threads-mcp/app-<app-id>/.threads-token.json` by default. Set `THREADS_TOKEN_PATH` to the same absolute file path in both environments to override it. Older project-local tokens aren't reused; run `auth login` once to populate the new store. Keep token files out of version control.
+Both modes use `~/.threads-mcp/app-<app-id>/.threads-token.json` by default.
+If the CLI and MCP both use the same `settings.json`, set `tokenPath` there
+to override it. If one uses an environment-only setup, set `THREADS_TOKEN_PATH`
+in that environment to match the `tokenPath` used by the other. For two
+environment-only setups, set `THREADS_TOKEN_PATH` to the same absolute path in
+both. Older project-local tokens aren't reused; run `auth login` once to
+populate the new store. Keep token files out of version control.
 
 If the token path contains invalid or older-format data, login fails without replacing it. Move the file aside or choose a different `THREADS_TOKEN_PATH` before signing in.
 
@@ -225,12 +273,12 @@ Use the same local store from CLI and MCP on the same machine and process namesp
 1. Check Claude Desktop logs for errors
 2. Verify your `claude_desktop_config.json` syntax is correct
 3. Make sure you fully restarted Claude Desktop (quit and reopen)
-4. Try running `npx @pegasusheavy/threads-mcp` in your terminal to see detailed error messages
+4. Run `thrd auth login` using the same build and environment to see detailed error messages
 
 ## Security Best Practices
 
 1. **Never commit secrets**: Add `.threads-token.json` and any `.env` files to `.gitignore`
-2. **Use environment variables**: Store `THREADS_APP_SECRET` in environment variables, not in code
+2. **Protect the app secret**: Use a private `~/.thrd/settings.json` or `THREADS_APP_SECRET`, not source code
 3. **Reauthorize if needed**: Run `thrd auth login` from your own terminal
 4. **Monitor app usage**: Check Meta's developer dashboard for unusual activity
 5. **Use HTTPS in production**: For production deployments, use HTTPS redirect URIs
@@ -240,25 +288,11 @@ Use the same local store from CLI and MCP on the same machine and process namesp
 
 The OAuth callback server uses port **48810** by default. This high port number is chosen to avoid conflicts with common development servers (3000, 8080, etc.).
 
-You can customize the port by setting the `THREADS_OAUTH_PORT` environment variable:
-
-```json
-{
-  "mcpServers": {
-    "threads": {
-      "command": "npx",
-      "args": ["-y", "@pegasusheavy/threads-mcp"],
-      "env": {
-        "THREADS_APP_ID": "your-app-id",
-        "THREADS_APP_SECRET": "your-app-secret",
-        "THREADS_OAUTH_PORT": "12345"
-      }
-    }
-  }
-}
-```
-
-Remember to update your Meta App's redirect URI to match: `https://threads-mcp.meta:YOUR_PORT/callback`
+To use port `12345`, add `"THREADS_OAUTH_PORT": "12345"` to the `env`
+object in your [Claude Desktop configuration](#step-5-configure-claude-desktop),
+or export `THREADS_OAUTH_PORT=12345` before running the CLI. Keep the existing
+hostname and TLS settings. Register the matching redirect URI with Meta:
+`https://threads-mcp.meta:12345/callback`.
 
 ## Additional Resources
 

@@ -65,7 +65,7 @@
       "@context": "https://schema.org",
       "@type": "SoftwareApplication",
       "name": "thrd",
-      "alternateName": "@pegasusheavy/threads-mcp",
+      "alternateName": "threads-mcp",
       "description": "Production-ready Model Context Protocol server for Threads.com API with automatic OAuth 2.0, rate limiting, caching, webhooks, and full TypeScript support",
       "url": "https://pegasusheavyindustries.github.io/threads-mcp/",
       "applicationCategory": "DeveloperApplication",
@@ -109,7 +109,7 @@
           "name": "How do I install thrd?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Install via npm: npm install @pegasusheavy/threads-mcp. Complete the OAuth 2.0 flow to get your credentials. Configure with your long-lived access token and user ID. Add to Claude Desktop config or use programmatically. See the OAuth Setup Guide for detailed instructions."
+            "text": "After the npm release, run npx @nampham1106/thrd --help without a global install. Follow the OAuth Setup Guide to connect your Threads account."
           }
         },
         {
@@ -332,7 +332,7 @@ Read and publish on Meta Threads from the terminal or an MCP client. The CLI and
                         </div>
                         <div class="thread-content">💻 Sign in from the CLI or use Claude Desktop:
 
-With a build that includes the CLI, configure your Meta app and HTTPS callback as described in the <a href="OAUTH_SETUP.md" class="thread-link">OAuth Setup Guide</a>. Run <code>thrd auth login</code> in your terminal, then try <code>thrd profile --json</code>. MCP reuses the same OAuth session, and both interfaces support reading posts, publishing, replies, conversations and insights.
+Configure your Meta app and HTTPS callback as described in the <a href="OAUTH_SETUP.md" class="thread-link">OAuth Setup Guide</a>. After the npm release, run <code>npx @nampham1106/thrd auth login</code>, then try <code>npx @nampham1106/thrd profile --json</code>. MCP reuses the same OAuth session, and both interfaces support reading posts, publishing, replies, conversations and insights.
 
 <strong>⚠️ Important: Threads Uses OAuth 2.0</strong>
 Don't worry - the server handles everything automatically! Just follow these 3 steps:
@@ -352,13 +352,13 @@ Open your Claude Desktop config file:
 • <strong>Windows:</strong> %APPDATA%\Claude\claude_desktop_config.json
 • <strong>Linux:</strong> ~/.config/Claude/claude_desktop_config.json
 
-Use the <a href="https://github.com/nampq11/threads-mcp/blob/main/docs/OAUTH_SETUP.md#step-5-configure-claude-desktop" class="thread-link">complete Claude Desktop configuration</a>. Set the hostname you registered and use absolute paths to the matching TLS certificate and key:</div>
+Use the <a href="https://github.com/nampq11/threads-mcp/blob/main/docs/OAUTH_SETUP.md#step-5-configure-claude-desktop" class="thread-link">complete Claude Desktop configuration</a> for the published npm package or a source build. Set the hostname you registered and use absolute paths to the matching TLS certificate and key:</div>
                         <div class="thread-code">
                             <pre><code><span class="code-punctuation">{</span>
   <span class="code-string">"mcpServers"</span><span class="code-punctuation">:</span> <span class="code-punctuation">{</span>
     <span class="code-string">"threads"</span><span class="code-punctuation">:</span> <span class="code-punctuation">{</span>
       <span class="code-string">"command"</span><span class="code-punctuation">:</span> <span class="code-string">"npx"</span><span class="code-punctuation">,</span>
-      <span class="code-string">"args"</span><span class="code-punctuation">:</span> <span class="code-punctuation">[</span><span class="code-string">"-y"</span><span class="code-punctuation">,</span> <span class="code-string">"@pegasusheavy/threads-mcp"</span><span class="code-punctuation">]</span><span class="code-punctuation">,</span>
+      <span class="code-string">"args"</span><span class="code-punctuation">:</span> <span class="code-punctuation">[</span><span class="code-string">"-y"</span><span class="code-punctuation">,</span> <span class="code-string">"@nampham1106/thrd"</span><span class="code-punctuation">]</span><span class="code-punctuation">,</span>
       <span class="code-string">"env"</span><span class="code-punctuation">:</span> <span class="code-punctuation">{</span>
         <span class="code-string">"THREADS_APP_ID"</span><span class="code-punctuation">:</span> <span class="code-string">"your-app-id-here"</span><span class="code-punctuation">,</span>
         <span class="code-string">"THREADS_APP_SECRET"</span><span class="code-punctuation">:</span> <span class="code-string">"your-app-secret-here"</span><span class="code-punctuation">,</span>
