@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+
+- Fixed account insights in `thrd insights` and `threads_get_insights` to handle daily views with timestamps, range totals (including zero), and clicks per link in the same response. (#26, #27)
+
 ## [1.3.0] - 2026-12-10
 
 - OAuth settings can live in `~/.thrd/settings.json` instead of environment variables. The CLI and local MCP read `appId`, `appSecret`, the callback host, port, TLS files, `redirectUri` and `tokenPath` from the home directory; a complete `THREADS_APP_ID` and `THREADS_APP_SECRET` pair still selects environment-only OAuth and ignores the file.
