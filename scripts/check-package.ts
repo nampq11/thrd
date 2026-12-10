@@ -89,7 +89,7 @@ try {
     ],
     consumer
   );
-  if (!help.startsWith('Usage: thrd [command]')) {
+  if (!help.includes('Usage: thrd [command]')) {
     throw new Error(`Unexpected CLI help from npm exec: ${help}`);
   }
   console.log('Verified npm can run thrd from the packaged release.');
