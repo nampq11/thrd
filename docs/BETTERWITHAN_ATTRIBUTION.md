@@ -37,7 +37,8 @@ Fixture ghi lại URL của hai origin, phiên mẫu và payload tương ứng.
 
 Chỉ gửi `event`, `campaignCode`, `postCode` và `visitId`. UUID dành riêng cho đo
 lường. Payload không mang nội dung, bản mã, ID tài khoản, ID cuộc trò chuyện hoặc
-cookie đăng nhập. thrd lưu hàm băm của UUID và từ chối mọi trường ngoài hợp đồng.
+cookie đăng nhập. thrd chuẩn hóa UUID thành chữ thường trước khi băm và từ chối
+mọi trường ngoài hợp đồng.
 Mỗi sự kiện chỉ tính một lần cho mỗi phiên. Phiên chỉ thuộc một bài trong
 workspace. Sự kiện app có thể đến trước sự kiện landing, ví dụ khi relay retry.
 

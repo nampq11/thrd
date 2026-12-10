@@ -6,7 +6,8 @@ export const AttributionCodeSchema = z
   .regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/);
 export const AttributionVisitIdSchema = z
   .string()
-  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
+  .toLowerCase();
 
 export type AttributionLanguage = 'vi' | 'en';
 
@@ -69,9 +70,10 @@ export function marketingAppLink(
   }
   url.searchParams.set('lang', language);
   const post = readTrackedPost(landingUrl);
-  if (post && AttributionVisitIdSchema.safeParse(visitId).success) {
+  const visit = AttributionVisitIdSchema.safeParse(visitId);
+  if (post && visit.success) {
     setTrackingParams(url, post);
-    url.searchParams.set(visitParam, visitId);
+    url.searchParams.set(visitParam, visit.data);
   }
   return url.href;
 }
