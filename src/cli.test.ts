@@ -17,6 +17,10 @@ const post = {
   timestamp: '2026-01-01T00:00:00Z',
 };
 const insights = [{ name: 'views', period: 'lifetime', values: [{ value: 100 }] }];
+const accountInsights = [
+  { name: 'views', period: 'day', values: [{ value: 100 }, { value: 25 }] },
+  { name: 'likes', period: 'day', total_value: { value: 0 } },
+];
 const replies = { data: [{ id: '789', text: 'Thanks!' }] };
 const conversation = { data: [{ id: '456' }, ...replies.data] };
 const published = { id: 'published-post' };
@@ -25,7 +29,7 @@ const graphResponses = new Map<string, unknown>([
   ['/123/threads', { data: [post] }],
   ['/456', post],
   ['/456/insights', { data: insights }],
-  ['/123/threads_insights', { data: insights }],
+  ['/123/threads_insights', { data: accountInsights }],
   ['/456/replies', replies],
   ['/456/conversation', conversation],
   ['/123/threads_publish', published],
@@ -113,7 +117,7 @@ const examples: OperationExample[] = [
     tool: 'threads_get_insights',
     cli: ['insights', '--metrics', 'views,likes', '--since', '1767225600', '--until', '1767312000'],
     arguments: { metrics: ['views', 'likes'], since: 1767225600, until: 1767312000 },
-    result: insights,
+    result: accountInsights,
     request: {
       method: 'get',
       url: '/123/threads_insights',

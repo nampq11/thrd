@@ -8,6 +8,7 @@ import {
   SelectedThreadsMedia,
   ThreadsPage,
   ThreadsInsights,
+  ThreadsAccountInsights,
   ThreadsReplies,
   ThreadsConversation,
   CreateThreadResponse,
@@ -20,6 +21,7 @@ import {
   SelectedThreadsUserSchema,
   SelectedThreadsMediaSchema,
   ThreadsInsightsSchema,
+  ThreadsAccountInsightsSchema,
   ThreadsRepliesSchema,
   ThreadsConversationSchema,
   CreateThreadResponseSchema,
@@ -290,42 +292,28 @@ export class ThreadsClient {
     return CreateThreadResponseSchema.parse(publishResponse.data);
   }
 
-  /**
-   * Get insights for a specific thread
-   */
   async getThreadInsights(threadId: string, params: GetInsightsParams): Promise<ThreadsInsights[]> {
-    const response = await this.client.get(`/${threadId}/insights`, {
-      params: {
-        metric: params.metric.join(','),
-        ...(params.since && { since: params.since }),
-        ...(params.until && { until: params.until }),
-      },
-    });
-
-    if (!response.data.data) {
-      return [];
-    }
-
-    return response.data.data.map((item: unknown) => ThreadsInsightsSchema.parse(item));
+    const metrics = await this.fetchInsights(`/${threadId}/insights`, params);
+    return metrics.map((metric) => ThreadsInsightsSchema.parse(metric));
   }
 
-  /**
-   * Get user insights
-   */
-  async getUserInsights(params: GetInsightsParams): Promise<ThreadsInsights[]> {
-    const response = await this.client.get(`/${this.config.userId}/threads_insights`, {
+  async getUserInsights(params: GetInsightsParams): Promise<ThreadsAccountInsights[]> {
+    const metrics = await this.fetchInsights(`/${this.config.userId}/threads_insights`, params);
+    return metrics.map((metric) => ThreadsAccountInsightsSchema.parse(metric));
+  }
+
+  private async fetchInsights(
+    path: string,
+    { metric, since, until }: GetInsightsParams
+  ): Promise<unknown[]> {
+    const response = await this.client.get<{ data?: unknown[] | null }>(path, {
       params: {
-        metric: params.metric.join(','),
-        ...(params.since && { since: params.since }),
-        ...(params.until && { until: params.until }),
+        metric: metric.join(','),
+        ...(since && { since }),
+        ...(until && { until }),
       },
     });
-
-    if (!response.data.data) {
-      return [];
-    }
-
-    return response.data.data.map((item: unknown) => ThreadsInsightsSchema.parse(item));
+    return response.data.data || [];
   }
 
   /**
