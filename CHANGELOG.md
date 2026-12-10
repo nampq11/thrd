@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 - Renamed the project to thrd and added the `thrd` CLI command. Existing MCP configurations can continue using `threads-mcp`.
+- Added the marketing workspace for Threads: web review and exact-revision approval, scheduling by IANA time zone, the same drafts through MCP and CLI, a Today dashboard, reply inbox, writing experiments and per-post attribution reports with on-time publishing.
+- Marketing agents get the draft page link (`editUrl`) in MCP and CLI responses, and the Today dashboard warns about Threads connections that need reconnecting or expire within seven days.
 
 ## [1.1.1] - 2025-12-15
 

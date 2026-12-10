@@ -11,6 +11,7 @@ import { MarketingAccessError, type MarketingActor, type MarketingPermission } f
 import type { MarketingApp } from './app.js';
 import { replaceLandingLinks } from './attribution-link.js';
 import { AttributionConfigError } from './attribution.js';
+import type { DraftLocation } from './draft-store.js';
 import { parseDraftForm, renderDraftForm, renderDraftPreview } from './draft-view.js';
 import { experimentPage } from './experiments-web.js';
 import {
@@ -28,6 +29,7 @@ import { handleInboxPage } from './inbox-web.js';
 import type { PostPublication } from './publication-report.js';
 import {
   accountPath,
+  draftPath,
   escapeHtml as e,
   field,
   hidden,
@@ -394,7 +396,7 @@ async function accountPage(
         : e(new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(value));
     const rows = report.posts.map(
       (row) =>
-        `<tr><td><a href="${base}/drafts/${e(row.draftId)}">${e(row.postCode)}</a></td><td>${count(row.arrivals)}</td><td>${count(row.openAppClicks)}</td><td>${count(row.firstMessages)}</td><td>${count(row.firstMessagesPer100Arrivals)}</td>${publicationCells(row.publication)}</tr>`
+        `<tr><td><a href="${draftPath(base, row.draftId)}">${e(row.postCode)}</a></td><td>${count(row.arrivals)}</td><td>${count(row.openAppClicks)}</td><td>${count(row.firstMessages)}</td><td>${count(row.firstMessagesPer100Arrivals)}</td>${publicationCells(row.publication)}</tr>`
     );
     const { due, onTime, withinMinutes } = report.publishing;
     html(
@@ -407,7 +409,7 @@ async function accountPage(
   }
   if (route !== 'drafts') throw new HttpError(404, 'Không tìm thấy trang.');
   const path = `${base}/drafts`;
-  const action = draftId ? `${path}/${encodeURIComponent(draftId)}` : path;
+  const action = draftId ? draftPath(base, draftId) : path;
   if (form) {
     const intent = form.get('intent');
     const idempotencyKey = form.get('idempotencyKey') ?? '';
@@ -421,7 +423,7 @@ async function accountPage(
           ...parseDraftForm(form),
         })
       );
-      redirect(res, `${path}/${encodeURIComponent(result.draft.draftId)}`);
+      redirect(res, draftPath(base, result.draft.draftId));
       return;
     }
     if (!draftId) throw new HttpError(400, 'Cần chọn bản nháp.');
@@ -659,6 +661,34 @@ function draftMetadata(draft: MarketingDraft): string {
   return `${schedule}${publication}`;
 }
 
+type OperationResult = Awaited<ReturnType<MarketingApp['execute']>>;
+type DraftResult = Extract<OperationResult, { ok: true; draft: MarketingDraft }>;
+type DraftListResult = Extract<OperationResult, { ok: true; drafts: MarketingDraft[] }>;
+type OperationResponse =
+  | Exclude<OperationResult, DraftResult | DraftListResult>
+  | (DraftResult & { editUrl: string })
+  | (DraftListResult & { editUrls: Record<string, string> });
+
+function draftPageUrl(origin: string, draft: DraftLocation): string {
+  return origin + draftPath(accountPath(draft.workspaceId, draft.accountId), draft.draftId);
+}
+
+// Only the server knows its public origin and page routes, so agent responses get the web link
+// here instead of in the app. Computing it per response keeps a replayed idempotent result from
+// carrying an origin that was stored with the mutation.
+function withEditUrls(origin: string, result: OperationResult): OperationResponse {
+  if (!result.ok) return result;
+  if ('draft' in result) return { ...result, editUrl: draftPageUrl(origin, result.draft) };
+  if ('drafts' in result)
+    return {
+      ...result,
+      editUrls: Object.fromEntries(
+        result.drafts.map((draft) => [draft.draftId, draftPageUrl(origin, draft)])
+      ),
+    };
+  return result;
+}
+
 export function createMarketingServer(app: MarketingApp, origin: string) {
   const secure = new URL(origin).protocol === 'https:';
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -688,7 +718,8 @@ export function createMarketingServer(app: MarketingApp, origin: string) {
         } as { ok: false; error: MarketingError });
         return;
       }
-      sendJson(res, await app.execute(actor, await jsonBody(req)));
+      const result = await app.execute(actor, await jsonBody(req));
+      sendJson(res, withEditUrls(origin, result));
       return;
     }
     const session = readSession(req);

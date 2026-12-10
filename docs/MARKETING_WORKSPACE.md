@@ -34,6 +34,10 @@ Cấu hình `THRD_MARKETING_URL` và `THRD_MARKETING_TOKEN` khi chạy
 Dùng `workspace.status` hoặc `marketing_workspace_status` để kiểm tra quyền và
 lấy ID chiến dịch. [Ví dụ tiếng Việt cho Skill + CLI và MCP](../skills/threads/references/usage.md)
 
+Mỗi kết quả có bản nháp kèm `editUrl` của trang bản nháp trên web; `draft.list`
+kèm `editUrls` theo ID bản nháp. Gửi liên kết đó cho người dùng khi cần họ xem
+hoặc sửa trên web.
+
 Tạo một khóa riêng có quyền **Xuất bản (worker)** cho tài khoản cần đăng. Đặt
 `THRD_MARKETING_WORKER_TOKEN` bằng khóa đó và chạy `thrd marketing worker` với
 cùng `THRD_MARKETING_DATA_DIR`. Dùng `--once` để xử lý một lượt các lịch đến hạn.
@@ -62,8 +66,10 @@ Bài đăng trong vòng 5 phút sau giờ hẹn tính là đúng giờ, chia cho
 ## Hôm nay, hộp thư và thử nghiệm
 
 Mở **Hôm nay** trong workspace để xem bản nháp cần duyệt, lịch đăng cần chú ý,
-ưu đãi hết hạn trong bảy ngày tới và phản hồi chưa xử lý. Các mục mở đúng bản
-nháp, hồ sơ hoặc phản hồi. Tải lại bảng để thấy thay đổi từ web, CLI hoặc MCP.
+kết nối Threads cần kết nối lại hoặc sắp hết hạn trong bảy ngày tới, ưu đãi hết
+hạn trong bảy ngày tới và phản hồi chưa xử lý. Các mục mở đúng bản nháp, hồ sơ,
+không gian làm việc hoặc phản hồi. Tải lại bảng để thấy thay đổi từ web, CLI hoặc
+MCP.
 Trang `/demo/today` có dữ liệu mẫu và mở được trước khi đăng nhập.
 
 Trong **Hộp thư** của tài khoản Threads, đồng bộ phản hồi và lượt nhắc tên, phân

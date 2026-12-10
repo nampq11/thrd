@@ -66,3 +66,9 @@ A successful mutation returns `{ "ok": true, "draft": ... }`. A failure
 returns `{ "ok": false, "error": ... }`. Use `error.code` for branching and
 `error.message` for display. The transport can map this shared result into
 its own response mechanism.
+
+Over MCP and CLI, every successful response that carries a `draft` also
+carries `editUrl`, the draft's page in the web workspace where a signed-in
+person reviews, edits, approves and schedules it. `draft.list` returns the
+same links in `editUrls`, keyed by `draftId`. The server builds links from its
+public origin for each response, so a replayed result never stores one.
