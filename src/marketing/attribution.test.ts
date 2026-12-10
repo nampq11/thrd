@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import fixture from '../../docs/fixtures/betterwithan-attribution-v1.json';
 import domainFixture from '../../docs/fixtures/marketing-v1.json';
 import { MarketingDraftSchema } from '../types/marketing.js';
+import { createMarketingApp } from './app.js';
 import {
   marketingAppLink,
   marketingLandingLink,
@@ -20,7 +21,9 @@ import {
   AttributionService,
 } from './attribution.js';
 import { draftSection } from './draft-store.js';
+import { MetaThreadsPublisher } from './meta-publisher.js';
 import { MarketingStore } from './store.js';
+import { createMarketingServer } from './web.js';
 
 it('replaces raw copies of the selected destination without changing other links or punctuation', () => {
   const post = { campaignCode: 'launch', postCode: 'hello' };
@@ -43,14 +46,7 @@ const [check, arrival, click, firstMessage] = fixture.events.map((event) =>
 );
 const origins = { landingOrigin: fixture.landingOrigin, appOrigin: fixture.appOrigin };
 
-async function serve(
-  handle: (request: IncomingMessage, response: ServerResponse) => Promise<void>
-) {
-  const server = createServer((request, response) => {
-    void handle(request, response).catch((error: Error) => {
-      response.writeHead(500).end(error.message);
-    });
-  });
+async function listen(server: Server) {
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -61,6 +57,16 @@ async function serve(
     origin: `http://127.0.0.1:${address.port}`,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
+}
+
+function serve(handle: (request: IncomingMessage, response: ServerResponse) => Promise<void>) {
+  return listen(
+    createServer((request, response) => {
+      void handle(request, response).catch((error: Error) => {
+        response.writeHead(500).end(error.message);
+      });
+    })
+  );
 }
 
 describe('Betterwithan attribution', () => {
@@ -101,6 +107,10 @@ describe('Betterwithan attribution', () => {
     const landingUrl = new URL(fixture.landingUrl);
     const appUrl = new URL(fixture.appOrigin);
     expect(marketingAppLink(appUrl, landingUrl, 'en', visitId)).toBe(fixture.appUrl);
+    expect(marketingAppLink(appUrl, landingUrl, 'en', visitId.toUpperCase())).toBe(fixture.appUrl);
+    const upperCaseHandoff = new URL(fixture.appUrl);
+    upperCaseHandoff.searchParams.set('thrd_visit', visitId.toUpperCase());
+    expect(readAttributionHandoff(upperCaseHandoff)?.visitId).toBe(visitId);
     landingUrl.searchParams.append('utm_content', 'second-post');
     expect(marketingAppLink(appUrl, landingUrl, 'vi', visitId)).toBe(
       `${fixture.appOrigin}/?lang=vi`
@@ -198,29 +208,31 @@ describe('Betterwithan attribution', () => {
     });
   });
 
-  it('preserves codes and language over separate HTTP origins and counts only accepted first turns', async () => {
+  it.each(['vi', 'en'] as const)('tracks cross-origin visits in %s', async (language) => {
     const visitId = fixture.events[1].visitId;
     if (!visitId) throw new Error('Expected a fixture arrival visit');
     let ingestToken = '';
     const servers: Awaited<ReturnType<typeof serve>>[] = [];
     try {
-      const collector = await serve(async (request, response) => {
-        const chunks: Buffer[] = [];
-        for await (const chunk of request) chunks.push(chunk);
-        const result = await service.ingest(
-          request.headers.authorization?.replace(/^Bearer /, ''),
-          JSON.parse(Buffer.concat(chunks).toString())
-        );
-        response.writeHead(result.ok ? 200 : 400).end(JSON.stringify(result));
+      const marketing = createMarketingApp({
+        directory,
+        setupToken: 'attribution-test-token-at-least-32-characters',
+        publisher: new MetaThreadsPublisher(async () => {
+          throw new Error('The attribution fixture does not publish to Threads');
+        }),
       });
+      const collector = await listen(createMarketingServer(marketing, 'http://127.0.0.1'));
       servers.push(collector);
-      const emit = async (event: unknown) => {
-        const response = await fetch(`${collector.origin}${fixture.collectorPath}`, {
+      const sendEvent = (event: unknown) =>
+        fetch(`${collector.origin}${fixture.collectorPath}`, {
           method: 'POST',
           headers: { authorization: `Bearer ${ingestToken}`, 'content-type': 'application/json' },
           body: JSON.stringify(event),
         });
+      const emit = async (event: unknown) => {
+        const response = await sendEvent(event);
         if (!response.ok) throw new Error(await response.text());
+        return response.json();
       };
       const app = await serve(async (request, response) => {
         const url = new URL(request.url ?? '/', fixture.appOrigin);
@@ -257,14 +269,18 @@ describe('Betterwithan attribution', () => {
       const link = await service.trackingUrl(workspaceId, accountId, baseDraft.draftId);
       if (!link) throw new Error('Expected a landing link');
       const landingUrl = new URL(link);
-      expect(new URL(await (await fetch(landingUrl)).text()).searchParams.get('lang')).toBe('vi');
+      const initialLanguage = language === 'vi' ? 'en' : 'vi';
+      landingUrl.searchParams.set('lang', initialLanguage);
+      expect(new URL(await (await fetch(landingUrl)).text()).searchParams.get('lang')).toBe(
+        initialLanguage
+      );
       landingUrl.pathname = '/open';
-      landingUrl.searchParams.set('lang', 'en');
+      landingUrl.searchParams.set('lang', language);
       const opened = await fetch(landingUrl);
       expect(new URL(opened.url).origin).toBe(app.origin);
       expect(app.origin).not.toBe(landing.origin);
       expect(await opened.json()).toEqual({
-        language: 'en',
+        language,
         campaignCode: baseDraft.campaignCode,
         postCode: baseDraft.postCode,
         visitId,
@@ -272,6 +288,12 @@ describe('Betterwithan attribution', () => {
       const failure = new URL(opened.url);
       failure.pathname = '/failed';
       expect((await fetch(failure, { method: 'POST' })).status).toBe(503);
+      const rejected = await sendEvent({ ...firstMessage, message: 'mock chat text' });
+      expect(rejected.status).toBe(400);
+      expect(await rejected.json()).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_INPUT' },
+      });
       expect((await service.report(workspaceId, accountId)).posts[0]).toMatchObject({
         arrivals: 1,
         openAppClicks: 1,
@@ -279,7 +301,10 @@ describe('Betterwithan attribution', () => {
         firstMessagesPer100Arrivals: 0,
       });
       expect((await fetch(opened.url, { method: 'POST' })).status).toBe(200);
-      expect((await fetch(opened.url, { method: 'POST' })).status).toBe(200);
+      expect(await emit({ ...firstMessage, visitId: visitId.toUpperCase() })).toEqual({
+        ok: true,
+        duplicate: true,
+      });
       await emit({ ...arrival, visitId: randomUUID() });
       expect((await service.report(workspaceId, accountId)).posts[0]).toMatchObject({
         arrivals: 2,
