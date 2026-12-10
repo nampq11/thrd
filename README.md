@@ -197,7 +197,38 @@ Pass the returned cursor as `--after`, keep the same `--limit` and `--fields` ac
 
 Publishing and replying write to Threads immediately. To guard against posting from the wrong account, pass its user ID as `--expected-user-id` in the CLI or `expectedUserId` to the MCP write tool. Append `--help` to a command for all flags, or run `thrd skill` for workflows covering reads, confirmed writes, and error recovery.
 
-Install [`skills/threads/`](skills/threads/) in your agent's skill directory, or run `npx skills add nampq11/threads-mcp --skill threads` from the project that should load it once the skill is available on the default branch. The skill uses configured MCP tools or falls back to the CLI.
+### Claude Code and Codex plugins
+
+Both marketplaces in the repository root point to the [thrd plugin](plugins/thrd/), which bundles the [Threads skill](skills/threads/). The skill uses your configured Threads MCP tools or the `thrd` CLI on your `PATH`. Set up the [marketing workspace connection](docs/MARKETING_WORKSPACE.md) for drafts, scheduling, and reports, or follow the [OAuth setup guide](docs/OAUTH_SETUP.md) for direct access to a Threads account.
+
+**Claude Code** — Run these commands in a Claude Code session. Replace `/path/to/thrd` with the absolute path to this checkout.
+
+```text
+/plugin marketplace add /path/to/thrd
+/plugin install thrd@thrd-plugins
+/reload-plugins
+```
+
+Run `/thrd:threads` or ask Claude for a Threads task. To try a local checkout for one session, start Claude Code with `claude --plugin-dir /path/to/thrd/plugins/thrd`.
+
+**Codex** — Run these commands in a shell. Replace `/path/to/thrd` with the absolute path to this checkout.
+
+```sh
+codex plugin marketplace add /path/to/thrd
+codex plugin add thrd@thrd-plugins
+```
+
+Start a new Codex session and select `thrd:threads` with `/skills` or from the skill picker that opens when you type `$`.
+
+Once the plugin files are on the repository's default branch, you can use `nampq11/thrd` in place of the local path in either marketplace command.
+
+#### Build standalone plugin ZIPs
+
+Run `npm run package:plugins` from the repository root with Node.js and the `zip` command installed. The build writes `thrd-claude-code-v<version>.zip` and `thrd-codex-v<version>.zip` under `dist/plugins/thrd-v<version>/`. Extract the ZIP for your host into a persistent directory and follow its README. [Claude Code instructions](docs/plugin-claude-code.md) · [Codex instructions](docs/plugin-codex.md)
+
+After editing the canonical skill under `skills/threads/`, run `npm run sync:plugin-skill` and include the updated plugin copy in the same change. The ZIP build checks that the copies match.
+
+For other agents, copy [`skills/threads/`](skills/threads/) to the agent's skill directory or run `npx skills add nampq11/threads-mcp --skill threads` from the project that should load it.
 
 ### Running the Server
 

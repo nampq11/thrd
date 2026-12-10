@@ -1,0 +1,26 @@
+{
+  "name": "thrd",
+  "version": "1.0.0",
+  "description": "Work with Threads marketing drafts, schedules, reports, and signed-in accounts.",
+  "author": {
+    "name": "Pegasus Heavy Industries LLC"
+  },
+  "homepage": "https://github.com/nampq11/thrd",
+  "repository": "https://github.com/nampq11/thrd",
+  "license": "MIT",
+  "keywords": ["threads", "marketing", "social-media"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Threads",
+    "shortDescription": "Manage Threads content and marketing drafts",
+    "longDescription": "Read your Threads account or work with drafts, schedules, and reports in a connected thrd marketing workspace.",
+    "developerName": "Pegasus Heavy Industries LLC",
+    "websiteURL": "https://github.com/nampq11/thrd",
+    "supportURL": "https://github.com/nampq11/thrd/issues",
+    "category": "Productivity",
+    "capabilities": ["Read", "Write"],
+    "defaultPrompt": ["Use the Threads skill to check my connected marketing workspace and list recent drafts."],
+    "composerIcon": "./assets/composer-icon.png",
+    "logo": "./assets/logo.png"
+  }
+}

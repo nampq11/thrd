@@ -1,0 +1,14 @@
+{
+  "name": "thrd-plugins",
+  "description": "Plugins for working with Meta Threads and the thrd marketing workspace.",
+  "owner": {
+    "name": "Pegasus Heavy Industries LLC"
+  },
+  "plugins": [
+    {
+      "name": "thrd",
+      "source": "./plugins/thrd",
+      "description": "Work with Threads marketing drafts, schedules, reports, and signed-in accounts."
+    }
+  ]
+}

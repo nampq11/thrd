@@ -29,6 +29,8 @@
     "format:check": "prettier --check \"src/**/*.ts\"",
     "prepare": "husky",
     "check:package": "tsx scripts/check-package.ts",
+    "package:plugins": "node scripts/package-plugins.mjs",
+    "sync:plugin-skill": "node scripts/package-plugins.mjs --sync-skill",
     "prepublishOnly": "pnpm build && pnpm check:package"
   },
   "keywords": [

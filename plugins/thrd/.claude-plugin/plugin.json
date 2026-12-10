@@ -1,0 +1,12 @@
+{
+  "name": "thrd",
+  "version": "1.0.0",
+  "description": "Work with Threads marketing drafts, schedules, reports, and signed-in accounts.",
+  "author": {
+    "name": "Pegasus Heavy Industries LLC"
+  },
+  "homepage": "https://github.com/nampq11/thrd",
+  "repository": "https://github.com/nampq11/thrd",
+  "license": "MIT",
+  "icon": "./assets/logo.png"
+}
