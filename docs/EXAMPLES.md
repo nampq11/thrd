@@ -129,20 +129,24 @@ const followerInsights = await client.getUserInsights({
   metric: ['followers_count'],
 });
 
-console.log(`Followers: ${followerInsights[0].values[0].value}`);
+console.log('Followers', followerInsights[0]?.total_value?.value);
 
 // Get engagement metrics for date range
 const now = Math.floor(Date.now() / 1000);
 const weekAgo = now - 7 * 24 * 60 * 60;
 
 const weeklyInsights = await client.getUserInsights({
-  metric: ['views', 'likes', 'replies'],
+  metric: ['views', 'likes', 'replies', 'clicks'],
   since: weekAgo,
   until: now,
 });
 
 weeklyInsights.forEach((insight) => {
-  console.log(`Weekly ${insight.name}: ${insight.values[0].value}`);
+  insight.values?.forEach(({ value, end_time }) => console.log(insight.name, end_time, value));
+  if (insight.total_value) console.log(insight.name, insight.total_value.value);
+  insight.link_total_values?.forEach(({ value, link_url }) =>
+    console.log(insight.name, link_url, value)
+  );
 });
 ```
 
@@ -378,10 +382,12 @@ async function getAnalyticsDashboard(daysBack: number = 7) {
 
   return {
     period: `Last ${daysBack} days`,
-    userMetrics: userInsights.reduce((acc, i) => {
-      acc[i.name] = i.values[0].value;
-      return acc;
-    }, {} as Record<string, number>),
+    userMetrics: userInsights.reduce<Record<string, number>>((metrics, insight) => {
+      const value =
+        insight.total_value?.value ?? insight.values?.reduce((sum, day) => sum + day.value, 0);
+      if (value !== undefined) metrics[insight.name] = value;
+      return metrics;
+    }, {}),
     topThreads: threadInsights
       .filter((t) => t !== null)
       .sort((a, b) => (b?.insights.views || 0) - (a?.insights.views || 0))

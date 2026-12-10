@@ -368,7 +368,7 @@ describe('ThreadsClient', () => {
           {
             name: 'followers_count',
             period: 'day',
-            values: [{ value: 1000 }],
+            total_value: { value: 1000 },
           },
         ],
       };
@@ -376,15 +376,15 @@ describe('ThreadsClient', () => {
       mockAxiosInstance.get.mockResolvedValue({ data: mockInsights });
 
       const result = await client.getUserInsights({
-        metric: ['followers_count', 'engagement_rate'],
+        metric: ['followers_count'],
       });
 
       expect(mockAxiosInstance.get).toHaveBeenCalledWith('/test-user-id/threads_insights', {
         params: {
-          metric: 'followers_count,engagement_rate',
+          metric: 'followers_count',
         },
       });
-      expect(result).toHaveLength(1);
+      expect(result).toEqual(mockInsights.data);
     });
   });
 

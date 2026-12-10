@@ -3,6 +3,7 @@ import {
   ThreadsUserSchema,
   ThreadsMediaSchema,
   ThreadsInsightsSchema,
+  ThreadsUserInsightsSchema,
   ThreadsRepliesSchema,
   ThreadsConversationSchema,
   CreateThreadResponseSchema,
@@ -152,7 +153,7 @@ describe('Threads Type Schemas', () => {
     it('should validate insights with minimal fields', () => {
       const minimalInsights = {
         name: 'likes',
-        period: 'day',
+        period: 'lifetime',
         values: [{ value: 50 }],
       };
 
@@ -167,6 +168,33 @@ describe('Threads Type Schemas', () => {
       };
 
       expect(() => ThreadsInsightsSchema.parse(invalidInsights)).toThrow();
+    });
+  });
+
+  describe('ThreadsUserInsightsSchema', () => {
+    it.each([
+      { name: 'views', values: [{ value: 12, end_time: '2026-01-02T00:00:00+0000' }] },
+      { name: 'likes', total_value: { value: 15 } },
+      { name: 'clicks', link_total_values: [{ value: 3, link_url: 'https://example.com/' }] },
+      { name: 'clicks', link_total_values: [] },
+    ])('preserves the account insight payload for $name', (metric) => {
+      const insight = {
+        ...metric,
+        period: 'day',
+        id: `123/insights/${metric.name}/day`,
+        title: metric.name,
+        description: 'Account insight',
+      };
+      expect(ThreadsUserInsightsSchema.parse(insight)).toEqual(insight);
+    });
+
+    it.each([
+      { name: 'views' },
+      { name: 'views', values: [{ value: 12, end_time: 1767312000 }] },
+      { name: 'likes', total_value: { value: '15' } },
+      { name: 'clicks', link_total_values: [{ value: 3 }] },
+    ])('rejects a missing or malformed payload for $name', (metric) => {
+      expect(ThreadsUserInsightsSchema.safeParse({ ...metric, period: 'day' }).success).toBe(false);
     });
   });
 

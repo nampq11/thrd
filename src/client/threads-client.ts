@@ -8,6 +8,7 @@ import {
   SelectedThreadsMedia,
   ThreadsPage,
   ThreadsInsights,
+  ThreadsUserInsights,
   ThreadsReplies,
   ThreadsConversation,
   CreateThreadResponse,
@@ -20,6 +21,7 @@ import {
   SelectedThreadsUserSchema,
   SelectedThreadsMediaSchema,
   ThreadsInsightsSchema,
+  ThreadsUserInsightsSchema,
   ThreadsRepliesSchema,
   ThreadsConversationSchema,
   CreateThreadResponseSchema,
@@ -312,7 +314,7 @@ export class ThreadsClient {
   /**
    * Get user insights
    */
-  async getUserInsights(params: GetInsightsParams): Promise<ThreadsInsights[]> {
+  async getUserInsights(params: GetInsightsParams): Promise<ThreadsUserInsights[]> {
     const response = await this.client.get(`/${this.config.userId}/threads_insights`, {
       params: {
         metric: params.metric.join(','),
@@ -325,7 +327,7 @@ export class ThreadsClient {
       return [];
     }
 
-    return response.data.data.map((item: unknown) => ThreadsInsightsSchema.parse(item));
+    return response.data.data.map((item: unknown) => ThreadsUserInsightsSchema.parse(item));
   }
 
   /**

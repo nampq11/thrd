@@ -413,7 +413,7 @@ const client = new ThreadsClient({
 - `getThread(threadId)` returns a `ThreadsMedia`. Pass field names as the second argument to get a `SelectedThreadsMedia`.
 - `createThread(params: CreateThreadParams): Promise<CreateThreadResponse>`
 - `getThreadInsights(threadId: string, params: GetInsightsParams): Promise<ThreadsInsights[]>`
-- `getUserInsights(params: GetInsightsParams): Promise<ThreadsInsights[]>`
+- `getUserInsights(params: GetInsightsParams): Promise<ThreadsUserInsights[]>`. Account metrics report daily `values` with `end_time` for views, `total_value` for engagement totals and follower count, and `link_total_values` for clicks.
 - `getReplies(threadId: string, params?: GetRepliesParams): Promise<ThreadsReplies>`
 - `getConversation(threadId: string, params?: GetRepliesParams): Promise<ThreadsConversation>`
 - `replyToThread(threadId: string, text: string, replyControl?: string): Promise<CreateThreadResponse>`

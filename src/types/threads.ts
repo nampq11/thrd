@@ -46,12 +46,23 @@ export const ThreadsInsightsSchema = z.object({
   values: z.array(
     z.object({
       value: z.number(),
+      end_time: z.string().optional(),
     })
   ),
   title: z.string().optional(),
   description: z.string().optional(),
   id: z.string().optional(),
 });
+
+export const ThreadsUserInsightsSchema = ThreadsInsightsSchema.extend({
+  values: ThreadsInsightsSchema.shape.values.optional(),
+  total_value: z.object({ value: z.number() }).optional(),
+  link_total_values: z.array(z.object({ value: z.number(), link_url: z.string() })).optional(),
+}).refine(
+  ({ values, total_value, link_total_values }) =>
+    values !== undefined || total_value !== undefined || link_total_values !== undefined,
+  { message: 'Expected values, total_value, or link_total_values' }
+);
 
 export const ThreadsRepliesSchema = z.object({
   data: z.array(
@@ -108,6 +119,7 @@ export interface ThreadsPage<T extends SelectedThreadsMedia = SelectedThreadsMed
   nextCursor: string | null;
 }
 export type ThreadsInsights = z.infer<typeof ThreadsInsightsSchema>;
+export type ThreadsUserInsights = z.infer<typeof ThreadsUserInsightsSchema>;
 export type ThreadsReplies = z.infer<typeof ThreadsRepliesSchema>;
 export type ThreadsConversation = z.infer<typeof ThreadsConversationSchema>;
 export type CreateThreadResponse = z.infer<typeof CreateThreadResponseSchema>;
