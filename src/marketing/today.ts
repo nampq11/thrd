@@ -1,5 +1,5 @@
 import type { MarketingWorkspace } from '../types/marketing.js';
-import type { MarketingAccounts, MarketingActor } from './accounts.js';
+import type { MarketingAccounts, MarketingActor, MarketingConnectedAccount } from './accounts.js';
 import type { DraftScope } from './draft-store.js';
 import type { DraftService } from './drafts.js';
 import { accountPath, escapeHtml as e, workspacePath } from './page.js';
@@ -28,6 +28,7 @@ interface TodayTask {
 const sections = {
   approvals: ['Bản nháp cần duyệt', 'Không có bản nháp cần duyệt.'],
   schedules: ['Lịch đăng cần chú ý', 'Không có lỗi lịch đăng.'],
+  connections: ['Kết nối Threads cần chú ý', 'Không có kết nối cần chú ý.'],
   offers: ['Ưu đãi sắp hết hạn', 'Không có ưu đãi hết hạn trong 7 ngày tới.'],
   inbox: ['Phản hồi chưa xử lý', 'Không có phản hồi cần xử lý.'],
 };
@@ -83,6 +84,20 @@ function jobIssue(job: ScheduledJob): string | undefined {
   return undefined;
 }
 
+const connectionWarning = 7 * 24 * 60 * 60 * 1000;
+
+// connectionStatus already covers expired and revoked tokens. This adds the week before expiry,
+// when a scheduled post, reply or inbox sync would start failing.
+function connectionIssue(
+  account: MarketingConnectedAccount,
+  now: number,
+  formatTime: (instant: number) => string
+): string | undefined {
+  if (account.connectionStatus !== 'connected') return 'Cần kết nối lại';
+  const expiresAt = Date.parse(account.expiresAt);
+  return expiresAt - now <= connectionWarning ? `Hết hạn ${formatTime(expiresAt)}` : undefined;
+}
+
 export async function renderTodayPage(
   services: TodayServices,
   actor: MarketingActor,
@@ -99,6 +114,11 @@ export async function renderTodayPage(
   });
   const { today, through } = expiryRange(now, timeZone);
   const offerDate = new Intl.DateTimeFormat('vi-VN', { timeZone: 'UTC', dateStyle: 'medium' });
+  // Only the owner can reconnect, from the workspace page.
+  const connections = accounts.flatMap((account) => {
+    const issue = connectionIssue(account, now.getTime(), (instant) => viewTime.format(instant));
+    return issue ? [{ href: base, label: `@${account.username}`, detail: issue }] : [];
+  });
   const [accountTasks, offers] = await Promise.all([
     Promise.all(
       accounts.map(async ({ accountId, username }) => {
@@ -168,6 +188,7 @@ export async function renderTodayPage(
     {
       approvals: accountTasks.flatMap((account) => account.approvals),
       schedules: accountTasks.flatMap((account) => account.schedules),
+      connections,
       offers,
       inbox: accountTasks.flatMap((account) => account.inbox),
     }
@@ -191,9 +212,13 @@ export function renderTodayDemo(): string {
           detail: '@betterwithan · Cần kết nối lại',
         },
       ],
+      connections: [
+        { href: '#sample-connection', label: '@betterwithan', detail: 'Cần kết nối lại' },
+      ],
       offers: [{ href: '#sample-offer', label: 'Betterwithan', detail: 'Hết hạn hôm nay' }],
       inbox: [{ href: '#sample-reply', label: 'Phản hồi từ @minhthu', detail: '@betterwithan' }],
     })}
+    <article id="sample-connection"><h2>@betterwithan</h2><p>Quyền truy cập Threads đã hết hạn hoặc bị thu hồi.</p><p>Chủ workspace chọn <strong>Kết nối lại</strong> trong không gian làm việc. Lịch đăng của tài khoản chờ đến khi kết nối xong.</p></article>
     <article id="sample-draft"><h2>Giới thiệu cách bắt đầu trò chuyện</h2><p>@betterwithan · Bản nháp phiên bản 2</p><p>Bắt đầu bằng điều bạn muốn kể hôm nay. Bạn có thể nhắn với An ngay.</p></article>
     <article id="sample-schedule"><h2>Chia sẻ về khóa riêng tư</h2><p>@betterwithan · Lịch đăng 20:00, giờ Việt Nam</p><p>Kết nối lại tài khoản Threads để lịch tiếp tục chạy.</p></article>
     <article id="sample-offer"><h2>Ưu đãi Betterwithan</h2><p>Buổi giới thiệu về An miễn phí · Hết hạn hôm nay</p></article>

@@ -66,8 +66,10 @@ Bài đăng trong vòng 5 phút sau giờ hẹn tính là đúng giờ, chia cho
 ## Hôm nay, hộp thư và thử nghiệm
 
 Mở **Hôm nay** trong workspace để xem bản nháp cần duyệt, lịch đăng cần chú ý,
-ưu đãi hết hạn trong bảy ngày tới và phản hồi chưa xử lý. Các mục mở đúng bản
-nháp, hồ sơ hoặc phản hồi. Tải lại bảng để thấy thay đổi từ web, CLI hoặc MCP.
+kết nối Threads cần kết nối lại hoặc sắp hết hạn trong bảy ngày tới, ưu đãi hết
+hạn trong bảy ngày tới và phản hồi chưa xử lý. Các mục mở đúng bản nháp, hồ sơ,
+không gian làm việc hoặc phản hồi. Tải lại bảng để thấy thay đổi từ web, CLI hoặc
+MCP.
 Trang `/demo/today` có dữ liệu mẫu và mở được trước khi đăng nhập.
 
 Trong **Hộp thư** của tài khoản Threads, đồng bộ phản hồi và lượt nhắc tên, phân

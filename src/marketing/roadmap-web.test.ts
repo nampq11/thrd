@@ -123,6 +123,10 @@ it('serves a public fixture dashboard and removes live tasks resolved through th
     expect(await linked.text()).toContain('Xem trước · Phiên bản 1');
     expect(dashboard).toContain(`${account}/drafts/${draft.draftId}`);
     expect(dashboard).toContain(`${account}/inbox/300`);
+    // The fake connection lasts 60_000 seconds, so Today flags it as expiring within seven days.
+    expect(dashboard).toContain(
+      `<li><a href="${base}">@betterwithan_test</a> <span class="muted">· Hết hạn `
+    );
     expect((await web(`${account}/inbox/300`)).status).toBe(200);
     expect(await operation({ operation: 'draft.read', draftId: draft.draftId })).toMatchObject({
       editUrl,
