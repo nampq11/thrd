@@ -117,7 +117,7 @@ To try your local build with `npx`, run `pnpm pack` and pass
 the resulting archive to `npx`:
 
 ```bash
-npx --yes ./nampham1106-thrd-1.3.0.tgz --help
+npx --yes ./nampham1106-thrd-1.3.1.tgz --help
 ```
 
 ## Configuration
