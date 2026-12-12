@@ -5,39 +5,37 @@ import { escapeHtml, field, hidden, postForm } from './page.js';
 import type { MarketingProfile } from './profiles.js';
 import { formatScheduledPostText } from './scheduler.js';
 
-interface DraftFormInput {
+type DraftFormInput = {
   action: string;
   csrf: string;
-  campaigns: readonly MarketingCampaign[];
   profiles: readonly MarketingProfile[];
-  draft?: MarketingDraft;
-}
+} & (
+  | { draft: MarketingDraft; campaigns?: readonly MarketingCampaign[] }
+  | { draft?: undefined; campaigns: readonly MarketingCampaign[] }
+);
 
 function option(value: string, label: string, selected = false): string {
   return `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
 }
 
-export function renderDraftForm({
-  action,
-  csrf,
-  campaigns,
-  profiles,
-  draft,
-}: DraftFormInput): string {
-  if (draft?.status === 'published') return '';
-  if (!draft && !campaigns.length) return '<p>Tạo một chiến dịch trước khi soạn bài.</p>';
+export function renderDraftForm(input: DraftFormInput): string {
+  const { action, csrf, profiles } = input;
+  if (input.draft?.status === 'published') return '';
+  if (!input.draft && !input.campaigns.length) {
+    return '<p>Tạo một chiến dịch trước khi soạn bài.</p>';
+  }
 
-  const content = draft?.content;
-  const { options, selected } = profileChoices(profiles, draft);
+  const content = input.draft?.content;
+  const { options, selected } = profileChoices(profiles, input.draft);
   const profileOptions = options.map(({ value, label }) =>
     option(value, label, value === selected)
   );
 
-  const campaignField = draft
-    ? hidden('expectedRevision', draft.revision)
-    : `<label>Chiến dịch<select name="campaignId" required>${campaigns.map((item) => option(item.campaignId, item.name)).join('')}</select></label>`;
+  const campaignField = input.draft
+    ? hidden('expectedRevision', input.draft.revision)
+    : `<label>Chiến dịch<select name="campaignId" required>${input.campaigns.map((item) => option(item.campaignId, item.name)).join('')}</select></label>`;
   const fields = [
-    hidden('intent', draft ? 'edit' : 'create'),
+    hidden('intent', input.draft ? 'edit' : 'create'),
     hidden('idempotencyKey', randomUUID()),
     campaignField,
     `<label>Hồ sơ sản phẩm<select name="profile">${profileOptions.join('')}</select></label>`,
@@ -47,7 +45,7 @@ export function renderDraftForm({
     field('URL tệp đính kèm', 'mediaUrl', 'url', content?.media?.url, false),
     field('Liên kết', 'linkUrl', 'url', content?.linkUrl, false),
     field('Lời kêu gọi hành động', 'callToAction', 'text', content?.callToAction, false),
-    `<button type="submit">${draft ? 'Lưu thay đổi' : 'Tạo bản nháp'}</button>`,
+    `<button type="submit">${input.draft ? 'Lưu thay đổi' : 'Tạo bản nháp'}</button>`,
   ];
   return postForm(action, csrf, fields.join(''));
 }

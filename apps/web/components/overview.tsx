@@ -1,18 +1,9 @@
 import { accountPath, workspacePath, type MarketingView } from '@nampham1106/thrd/marketing';
 import { Form, Input } from './forms';
-import { Navigation, Panel, Shell } from './shell';
+import { accountLinks, Navigation, Panel, Shell } from './shell';
 
 type Home = Extract<MarketingView, { kind: 'home' }>;
 type Workspace = Extract<MarketingView, { kind: 'workspace' }>;
-
-export function accountLinks(base: string) {
-  return [
-    { href: `${base}/drafts`, text: 'Bản nháp' },
-    { href: `${base}/inbox`, text: 'Hộp thư' },
-    { href: `${base}/report`, text: 'Báo cáo' },
-    { href: `${base}/experiments`, text: 'Thử nghiệm' },
-  ];
-}
 
 export function Login() {
   return (
@@ -58,7 +49,7 @@ export function Setup() {
   );
 }
 
-export function Workspaces({ csrf, workspaces }: Home) {
+export function Workspaces({ view: { csrf, workspaces } }: { view: Home }) {
   return (
     <Shell title="Không gian làm việc" csrf={csrf}>
       <div className="mt-5 max-w-2xl">
@@ -86,14 +77,10 @@ export function Workspaces({ csrf, workspaces }: Home) {
 }
 
 export function Overview({
-  csrf,
-  workspace,
-  base,
-  accounts,
-  campaigns,
-  owner,
-  oauthConfigured,
-}: Workspace) {
+  view: { csrf, workspace, base, accounts, campaigns, owner, oauthConfigured },
+}: {
+  view: Workspace;
+}) {
   return (
     <Shell title={workspace.name} csrf={csrf}>
       <p className="mt-2 text-base-content/70">Múi giờ {workspace.timeZone}</p>

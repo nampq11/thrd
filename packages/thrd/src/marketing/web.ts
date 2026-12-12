@@ -46,13 +46,11 @@ import { ProfileError, reviewProfile } from './profiles.js';
 import { resolveLocalPublishAt, type JobReason } from './scheduler.js';
 import { renderTodayDemo, renderTodayPage } from './today.js';
 
-function sendJson(res: ServerResponse, data: { ok: boolean; error?: { code: string } }): void {
-  respond(
-    res,
-    data.ok ? 200 : (byCode[data.error?.code ?? ''] ?? 400),
-    'application/json',
-    JSON.stringify(data)
-  );
+function sendJson(
+  res: ServerResponse,
+  data: { ok: true } | { ok: false; error: { code: MarketingError['code']; message: string } }
+): void {
+  respond(res, data.ok ? 200 : byCode[data.error.code], 'application/json', JSON.stringify(data));
 }
 
 function html(res: ServerResponse, title: string, body: string, csrf?: string): void {
@@ -538,10 +536,12 @@ async function accountPage(
     redirect(res, action);
     return;
   }
-  const campaigns = check(await app.drafts.listCampaigns(actor.actorId, { workspaceId })).campaigns;
-  const profiles = await app.profiles.list(workspaceId);
   if (!draftId) {
-    const rows = (await draftCollection(app, actor, scope)).map(
+    const [{ drafts, profiles }, { campaigns }] = await Promise.all([
+      draftCollection(app, actor, scope),
+      app.drafts.listCampaigns(actor.actorId, { workspaceId }).then(check),
+    ]);
+    const rows = drafts.map(
       ({ draft, needsReview, outdated }) =>
         `<li class="linked-row"><a class="list-link" href="${draftPath(base, draft.draftId)}"><span class="row-title">${e(draft.content.objective)}</span>${draftBadge(draft.status, needsReview)}${chevron}</a>${outdated ? '<small>Hồ sơ đã có phiên bản mới</small>' : ''}</li>`
     );
@@ -559,15 +559,13 @@ async function accountPage(
   const {
     draft,
     jobs,
-    reviewJob,
+    needsReview,
+    reviewResolution,
     tracking,
     outdated,
-    canEdit,
+    editProfiles,
     canApprove,
     canSchedule,
-    canConfirmPublished,
-    canConfirmUnpublished,
-    canTrack,
   } = await draftForReview(app, actor, scope, draftId);
   const requestFields = () =>
     `${hidden('expectedRevision', draft.revision)}${hidden('idempotencyKey', randomUUID())}`;
@@ -598,15 +596,15 @@ async function accountPage(
         )
       );
   }
-  if (reviewJob && canConfirmPublished) {
+  if (reviewResolution) {
     controls.push(
       postForm(
         action,
         csrf,
-        `${requestFields()}${field('Liên kết hoặc ID bài đã đăng trên Threads', 'postId', 'text', reviewJob.threadsPostId ?? '')}<button name="intent" value="confirm-published">Xác nhận đã đăng</button>`
+        `${requestFields()}${field('Liên kết hoặc ID bài đã đăng trên Threads', 'postId', 'text', reviewResolution.threadsPostId ?? '')}<button name="intent" value="confirm-published">Xác nhận đã đăng</button>`
       )
     );
-    if (canConfirmUnpublished) {
+    if (reviewResolution.canConfirmUnpublished) {
       controls.push(
         postForm(
           action,
@@ -618,19 +616,19 @@ async function accountPage(
   }
   const metadata = draftMetadata(draft);
   const trackingBlock = tracking
-    ? `<p>Mã theo dõi <code>${e(tracking)}</code></p>${canTrack ? postForm(action, csrf, `${requestFields()}<button class="secondary" name="intent" value="track">Dùng URL theo dõi</button>`) : ''}`
+    ? `<p>Mã theo dõi <code>${e(tracking.url)}</code></p>${tracking.canApply ? postForm(action, csrf, `${requestFields()}<button class="secondary" name="intent" value="track">Dùng URL theo dõi</button>`) : ''}`
     : '';
   const history = jobs.length
     ? `<section><h2>Lịch sử xuất bản</h2>${itemList(
         jobs.map(
           (job) =>
-            `${e(formatLocalTime(job.publishAt, job.timeZone))} · ${jobLabels[job.status]}${job.status === 'reconnecting' ? ` · <a href="${workspacePath(workspaceId)}">Kết nối lại tài khoản</a>` : ''}`
+            `${e(formatLocalTime(job.publishAt, job.timeZone))} · ${jobLabels[job.status]}${job.status === 'reconnecting' ? ` · <a href="${workspaceUrl}">Kết nối lại tài khoản</a>` : ''}`
         ),
         ''
       )}</section>`
     : '';
-  const edit = canEdit
-    ? `<section><h2>Sửa bản nháp</h2>${renderDraftForm({ action, csrf, campaigns, profiles, draft })}</section>`
+  const edit = editProfiles
+    ? `<section><h2>Sửa bản nháp</h2>${renderDraftForm({ action, csrf, profiles: editProfiles, draft })}</section>`
     : '';
   html(
     res,
@@ -638,7 +636,7 @@ async function accountPage(
     `${nav}<div class="split-layout draft-layout">
       ${renderDraftPreview(draft, account.username)}
       <div class="admin-stack">
-        <section><div class="panel-heading"><h2>Xuất bản</h2>${draftBadge(draft.status, Boolean(reviewJob))}</div>
+        <section><div class="panel-heading"><h2>Xuất bản</h2>${draftBadge(draft.status, needsReview)}</div>
           ${outdated ? '<p class="notice">Hồ sơ sản phẩm đã có phiên bản mới. Kiểm tra nội dung trước khi đăng.</p>' : ''}
           ${metadata}${trackingBlock}${controls.join('')}
         </section>
@@ -748,7 +746,7 @@ export function createMarketingRequestHandler(app: MarketingApp, origin: string)
         sendJson(res, {
           ok: false,
           error: { code: 'UNAUTHENTICATED', message: 'Khóa trợ lý không hợp lệ.' },
-        } as { ok: false; error: MarketingError });
+        });
         return;
       }
       const result = await app.execute(actor, await jsonBody(req));
@@ -857,7 +855,7 @@ export function createMarketingRequestHandler(app: MarketingApp, origin: string)
         error instanceof HttpError
           ? error.status
           : error instanceof MarketingAccessError || error instanceof ProfileError
-            ? (byCode[error.code] ?? 400)
+            ? byCode[error.code]
             : error instanceof ZodError || error instanceof AttributionConfigError
               ? 400
               : 500;

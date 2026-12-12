@@ -11,7 +11,7 @@ export class HttpError extends Error {
   }
 }
 
-export const byCode: Record<string, number> = {
+export const byCode: Record<MarketingError['code'], number> = {
   INVALID_INPUT: 400,
   UNAUTHENTICATED: 401,
   FORBIDDEN: 403,
@@ -22,7 +22,7 @@ export const byCode: Record<string, number> = {
 };
 
 export function check<T extends { ok: true }>(result: T | { ok: false; error: MarketingError }): T {
-  if (!result.ok) throw new HttpError(byCode[result.error.code] ?? 400, result.error.message);
+  if (!result.ok) throw new HttpError(byCode[result.error.code], result.error.message);
   return result;
 }
 

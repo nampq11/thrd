@@ -1,31 +1,19 @@
 import { draftLabels, draftPath, jobLabels, type MarketingView } from '@nampham1106/thrd/marketing';
 import { DraftForm, Form, Input } from './forms';
-import { accountLinks } from './overview';
-import { Navigation, Panel, Shell, type NavigationLink } from './shell';
+import { accountLinks, Navigation, Panel, Shell } from './shell';
 import { ThreadPreview } from './thread-preview';
 
 type DraftList = Extract<MarketingView, { kind: 'drafts' }>;
 type Review = Extract<MarketingView, { kind: 'review' }>;
 
 function DraftNav({ view }: { view: DraftList | Review }) {
-  const links = accountLinks(view.accountBase);
   return (
     <Navigation
       label={`Tài khoản @${view.account.username}`}
       links={[
         { href: view.base, text: view.workspace.name },
         { href: `${view.base}/today`, text: 'Hôm nay' },
-        ...links.map(
-          (link): NavigationLink => ({
-            ...link,
-            current:
-              link.href === `${view.accountBase}/drafts`
-                ? view.kind === 'review'
-                  ? 'location'
-                  : 'page'
-                : undefined,
-          })
-        ),
+        ...accountLinks(view.accountBase, view.kind === 'review' ? 'location' : 'page'),
       ]}
     />
   );
@@ -56,8 +44,8 @@ function DraftBadge({
 }
 
 export function Drafts({ view }: { view: DraftList }) {
-  const { account, accountBase, csrf, drafts, campaigns, canCreate, profile } = view;
-  const compose = canCreate && campaigns.length > 0;
+  const { account, accountBase, csrf, drafts, compose } = view;
+  const canCompose = Boolean(compose && compose.campaigns.length > 0);
   return (
     <Shell title={`Bản nháp của @${account.username}`} csrf={csrf}>
       <DraftNav view={view} />
@@ -65,7 +53,7 @@ export function Drafts({ view }: { view: DraftList }) {
         <Panel
           title="Bài viết"
           action={
-            compose && (
+            canCompose && (
               <a href="#soan-ban-nhap" className="btn btn-primary btn-sm">
                 Soạn bản nháp
               </a>
@@ -96,15 +84,15 @@ export function Drafts({ view }: { view: DraftList }) {
             <p>Chưa có bản nháp.</p>
           )}
         </Panel>
-        {canCreate && (
+        {compose && (
           <div id="soan-ban-nhap" tabIndex={-1}>
             <Panel title="Soạn bản nháp">
-              {compose ? (
+              {compose.campaigns.length > 0 ? (
                 <DraftForm
                   path={`${accountBase}/drafts`}
                   csrf={csrf}
-                  profile={profile}
-                  campaigns={campaigns}
+                  profile={compose.profile}
+                  campaigns={compose.campaigns}
                 />
               ) : (
                 <p>
@@ -131,13 +119,10 @@ function localTime(timestamp: string, timeZone: string): string {
 }
 
 function Publication({ view, path }: { view: Review; path: string }) {
-  const { csrf, draft, reviewJob, tracking, outdated, workspace } = view;
+  const { csrf, draft, needsReview, reviewResolution, tracking, outdated, workspace } = view;
   const { status, revision } = draft;
   return (
-    <Panel
-      title="Xuất bản"
-      action={<DraftBadge status={status} needsReview={Boolean(reviewJob)} />}
-    >
+    <Panel title="Xuất bản" action={<DraftBadge status={status} needsReview={needsReview} />}>
       {outdated && (
         <p className="alert alert-warning alert-soft">
           Hồ sơ sản phẩm đã có phiên bản mới. Kiểm tra nội dung trước khi đăng.
@@ -185,49 +170,51 @@ function Publication({ view, path }: { view: Review; path: string }) {
           )}
         </>
       )}
-      {view.canConfirmPublished && reviewJob && (
-        <Form path={path} csrf={csrf} revision={revision}>
-          <Input
-            label="Liên kết hoặc ID bài đã đăng trên Threads"
-            name="postId"
-            value={reviewJob.threadsPostId}
-          />
-          <button
-            className="btn btn-primary justify-self-start"
-            name="intent"
-            value="confirm-published"
-          >
-            Xác nhận đã đăng
-          </button>
-        </Form>
-      )}
-      {view.canConfirmUnpublished && (
-        <Form path={path} csrf={csrf} revision={revision}>
-          <label className="flex items-start gap-2">
-            <input
-              className="checkbox checkbox-sm"
-              type="checkbox"
-              name="checkedThreads"
-              value="yes"
-              required
-            />{' '}
-            Tôi đã kiểm tra tài khoản Threads và xác nhận bài chưa đăng.
-          </label>
-          <button
-            className="btn btn-outline justify-self-start"
-            name="intent"
-            value="confirm-unpublished"
-          >
-            Đóng lịch để hẹn lại
-          </button>
-        </Form>
+      {reviewResolution && (
+        <>
+          <Form path={path} csrf={csrf} revision={revision}>
+            <Input
+              label="Liên kết hoặc ID bài đã đăng trên Threads"
+              name="postId"
+              value={reviewResolution.threadsPostId}
+            />
+            <button
+              className="btn btn-primary justify-self-start"
+              name="intent"
+              value="confirm-published"
+            >
+              Xác nhận đã đăng
+            </button>
+          </Form>
+          {reviewResolution.canConfirmUnpublished && (
+            <Form path={path} csrf={csrf} revision={revision}>
+              <label className="flex items-start gap-2">
+                <input
+                  className="checkbox checkbox-sm"
+                  type="checkbox"
+                  name="checkedThreads"
+                  value="yes"
+                  required
+                />{' '}
+                Tôi đã kiểm tra tài khoản Threads và xác nhận bài chưa đăng.
+              </label>
+              <button
+                className="btn btn-outline justify-self-start"
+                name="intent"
+                value="confirm-unpublished"
+              >
+                Đóng lịch để hẹn lại
+              </button>
+            </Form>
+          )}
+        </>
       )}
       {tracking && (
         <div className="grid gap-2 border-t border-base-300 pt-3">
           <p className="text-sm">
-            Mã theo dõi: <code>{tracking}</code>
+            Mã theo dõi: <code>{tracking.url}</code>
           </p>
-          {view.canTrack && (
+          {tracking.canApply && (
             <Form path={path} csrf={csrf} revision={revision}>
               <button className="btn btn-outline justify-self-start" name="intent" value="track">
                 Dùng URL theo dõi

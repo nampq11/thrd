@@ -114,3 +114,12 @@ export function Navigation({ label, links }: { label: string; links: readonly Na
     </nav>
   );
 }
+
+export function accountLinks(base: string, draftsCurrent?: 'page' | 'location'): NavigationLink[] {
+  return [
+    { href: `${base}/drafts`, text: 'Bản nháp', current: draftsCurrent },
+    { href: `${base}/inbox`, text: 'Hộp thư' },
+    { href: `${base}/report`, text: 'Báo cáo' },
+    { href: `${base}/experiments`, text: 'Thử nghiệm' },
+  ];
+}

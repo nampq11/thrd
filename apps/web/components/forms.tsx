@@ -78,21 +78,26 @@ function Select({
   );
 }
 
-type DraftFormProps = { path: string; csrf: string; profile: DraftList['profile'] } & (
+type DraftFormProps = {
+  path: string;
+  csrf: string;
+  profile: NonNullable<Review['profile']>;
+} & (
   | { draft: Review['draft']; campaigns?: never }
-  | { campaigns: DraftList['campaigns']; draft?: never }
+  | { campaigns: NonNullable<DraftList['compose']>['campaigns']; draft?: never }
 );
 
-export function DraftForm({ path, csrf, profile, draft, campaigns }: DraftFormProps) {
-  const content = draft?.content;
+export function DraftForm(props: DraftFormProps) {
+  const { path, csrf, profile } = props;
+  const content = props.draft?.content;
   return (
-    <Form path={path} csrf={csrf} revision={draft?.revision}>
-      <input type="hidden" name="intent" value={draft ? 'edit' : 'create'} />
-      {!draft && (
+    <Form path={path} csrf={csrf} revision={props.draft?.revision}>
+      <input type="hidden" name="intent" value={props.draft ? 'edit' : 'create'} />
+      {!props.draft && (
         <>
           <input type="hidden" name="idempotencyKey" value={randomUUID()} />
           <Select label="Chiến dịch" name="campaignId">
-            {campaigns?.map(({ campaignId, name }) => (
+            {props.campaigns.map(({ campaignId, name }) => (
               <option key={campaignId} value={campaignId}>
                 {name}
               </option>
@@ -138,7 +143,7 @@ export function DraftForm({ path, csrf, profile, draft, campaigns }: DraftFormPr
         optional
       />
       <button type="submit" className="btn btn-primary justify-self-start">
-        {draft ? 'Lưu thay đổi' : 'Tạo bản nháp'}
+        {props.draft ? 'Lưu thay đổi' : 'Tạo bản nháp'}
       </button>
     </Form>
   );

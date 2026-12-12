@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -30,7 +31,7 @@ function publicOrigin(value: string): string {
 
 export async function runMarketingRuntime(
   command: 'serve' | 'worker',
-  once = false,
+  runOnce = false,
   env: NodeJS.ProcessEnv = process.env
 ) {
   if (command === 'worker') {
@@ -40,7 +41,7 @@ export async function runMarketingRuntime(
       setupToken: randomUUID(),
       workerToken: env.THRD_MARKETING_WORKER_TOKEN,
     });
-    if (once) {
+    if (runOnce) {
       const processed = await app.runWorker();
       console.log(`Processed ${processed} scheduled job(s).`);
       return;
@@ -66,10 +67,8 @@ export async function runMarketingRuntime(
 
   const { app, origin, host, port } = configureMarketingWeb(env);
   const server = createMarketingServer(app, origin);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, host, resolve);
-  });
+  server.listen(port, host);
+  await once(server, 'listening');
   console.log(`Marketing workspace available at ${origin}`);
 }
 

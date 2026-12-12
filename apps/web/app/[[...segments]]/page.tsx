@@ -6,23 +6,31 @@ import { Login, Overview, Setup, Workspaces } from '../../components/overview';
 
 export const dynamic = 'force-dynamic';
 
+let marketing: ReturnType<typeof openMarketingWeb> | undefined;
+
+function getMarketing() {
+  return (marketing ??= openMarketingWeb(process.env));
+}
+
 export default async function WorkspacePage({
   params,
 }: {
   params: Promise<{ segments?: string[] }>;
 }) {
   const [{ segments = [] }, request] = await Promise.all([params, headers()]);
-  const marketing = openMarketingWeb(process.env);
-  const view = await marketing.view(request.get('cookie') ?? undefined, `/${segments.join('/')}`);
+  const view = await getMarketing().view(
+    request.get('cookie') ?? undefined,
+    `/${segments.join('/')}`
+  );
   switch (view.kind) {
     case 'login':
       return <Login />;
     case 'setup':
       return <Setup />;
     case 'home':
-      return <Workspaces {...view} />;
+      return <Workspaces view={view} />;
     case 'workspace':
-      return <Overview {...view} />;
+      return <Overview view={view} />;
     case 'drafts':
       return <Drafts view={view} />;
     case 'review':
