@@ -10,6 +10,12 @@ build/
 *.tsbuildinfo
 *.js.map
 *.d.ts.map
+.next/
+next-env.d.ts
+/packages/thrd/README.md
+/packages/thrd/LICENSE
+/packages/thrd/docs/
+/packages/thrd/skills/
 
 # Testing
 coverage/

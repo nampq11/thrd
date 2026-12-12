@@ -4,7 +4,7 @@ Get up and running with thrd in 5 minutes!
 
 ## Prerequisites
 
-- Node.js 18 or higher
+- Node.js 18 or higher for the CLI; Node.js 22 LTS for the workspace web app
 - pnpm installed for source builds (`npm install -g pnpm`)
 - Threads API access token and user ID
 
@@ -22,8 +22,8 @@ cd thrd
 # Install dependencies
 pnpm install
 
-# Build the project
-pnpm build
+# Build the CLI/MCP package
+pnpm --filter @nampham1106/thrd build
 ```
 
 ## Configuration
@@ -42,7 +42,7 @@ export THREADS_USER_ID="your-user-id-here"
 pnpm run dev
 
 # Or run the built version
-node dist/index.js
+node packages/thrd/dist/index.js
 ```
 
 ## Testing
@@ -69,7 +69,7 @@ Add to your Claude Desktop config (`~/Library/Application Support/Claude/claude_
   "mcpServers": {
     "threads": {
       "command": "node",
-      "args": ["/path/to/thrd/dist/index.js"],
+      "args": ["/path/to/thrd/packages/thrd/dist/index.js"],
       "env": {
         "THREADS_ACCESS_TOKEN": "your-token",
         "THREADS_USER_ID": "your-user-id"
@@ -84,7 +84,7 @@ Add to your Claude Desktop config (`~/Library/Application Support/Claude/claude_
 ### Using the Client Directly
 
 ```typescript
-import { ThreadsClient } from './src/client/threads-client.js';
+import { ThreadsClient } from './packages/thrd/src/client/threads-client.js';
 
 const client = new ThreadsClient({
   accessToken: process.env.THREADS_ACCESS_TOKEN!,
@@ -162,7 +162,7 @@ Make sure your `THREADS_ACCESS_TOKEN` and `THREADS_USER_ID` are correct:
 
 ```bash
 # Test your credentials
-tsx src/client/threads-client.ts
+pnpm --filter @nampham1106/thrd exec tsx src/client/threads-client.ts
 ```
 
 ### Error: Module not found
@@ -200,7 +200,7 @@ pnpm install
 
 ```bash
 # 1. Make changes to source code
-vim src/client/threads-client.ts
+vim packages/thrd/src/client/threads-client.ts
 
 # 2. Run tests
 pnpm test
@@ -216,7 +216,7 @@ pnpm run format
 pnpm run build
 
 # 6. Test the built version
-node dist/index.js
+node packages/thrd/dist/index.js
 ```
 
 ---

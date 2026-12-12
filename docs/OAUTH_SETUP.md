@@ -85,7 +85,7 @@ If Claude Desktop runs under the same OS account as the CLI, it can use the
 same [`~/.thrd/settings.json`](#sign-in-from-the-cli) and saved session. In the
 configuration below, omit the entire `env` block to use the file. Use a release
 that supports the settings file, or build from source and use `"command": "node"`
-with `"args": ["/absolute/path/to/thrd/dist/index.js"]`.
+with `"args": ["/absolute/path/to/thrd/packages/thrd/dist/index.js"]`.
 
 To configure MCP without a settings file, keep the `env` block:
 

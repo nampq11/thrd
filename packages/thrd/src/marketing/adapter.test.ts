@@ -4,7 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import fixture from '../../docs/fixtures/marketing-v1.json';
+import fixture from '../../../../docs/fixtures/marketing-v1.json';
 import { runCli } from '../cli.js';
 import { ThreadsMCPServer } from '../server.js';
 import { ThreadsSession } from '../session.js';

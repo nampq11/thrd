@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -30,19 +31,17 @@ function publicOrigin(value: string): string {
 
 export async function runMarketingRuntime(
   command: 'serve' | 'worker',
-  once = false,
+  runOnce = false,
   env: NodeJS.ProcessEnv = process.env
 ) {
-  const directory = env.THRD_MARKETING_DATA_DIR || join(homedir(), '.thrd-marketing');
-  const publisher = new MetaThreadsPublisher();
   if (command === 'worker') {
     const app = createMarketingApp({
-      directory,
-      publisher,
+      directory: env.THRD_MARKETING_DATA_DIR || join(homedir(), '.thrd-marketing'),
+      publisher: new MetaThreadsPublisher(),
       setupToken: randomUUID(),
       workerToken: env.THRD_MARKETING_WORKER_TOKEN,
     });
-    if (once) {
+    if (runOnce) {
       const processed = await app.runWorker();
       console.log(`Processed ${processed} scheduled job(s).`);
       return;
@@ -66,6 +65,14 @@ export async function runMarketingRuntime(
     return;
   }
 
+  const { app, origin, host, port } = configureMarketingWeb(env);
+  const server = createMarketingServer(app, origin);
+  server.listen(port, host);
+  await once(server, 'listening');
+  console.log(`Marketing workspace available at ${origin}`);
+}
+
+export function configureMarketingWeb(env: NodeJS.ProcessEnv) {
   const port = Number(env.THRD_MARKETING_PORT || 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65_535)
     throw new Error('THRD_MARKETING_PORT must be a valid TCP port.');
@@ -86,17 +93,12 @@ export async function runMarketingRuntime(
         )
       : undefined;
   const app = createMarketingApp({
-    directory,
-    publisher,
+    directory: env.THRD_MARKETING_DATA_DIR || join(homedir(), '.thrd-marketing'),
+    publisher: new MetaThreadsPublisher(),
     setupToken: env.THRD_MARKETING_SETUP_TOKEN || '',
     oauth,
     enableThreadMetrics: env.THRD_MARKETING_INSIGHTS_SCOPE === 'true',
   });
   const host = env.THRD_MARKETING_HOST || '127.0.0.1';
-  const server = createMarketingServer(app, origin);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, host, resolve);
-  });
-  console.log(`Marketing workspace available at ${origin}`);
+  return { app, host, port, origin };
 }

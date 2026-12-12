@@ -80,7 +80,7 @@ describe('marketing drafts', () => {
     const initial = results[0];
     if (!initial.ok) throw new Error(initial.error.message);
     const location = { ...scope, draftId: initial.draft.draftId };
-    expect(renderDraftPreview(initial.draft)).toContain(content.text);
+    expect(renderDraftPreview(initial.draft, 'studio_may')).toContain(content.text);
 
     const approval = {
       ...location,
@@ -246,11 +246,12 @@ describe('marketing drafts', () => {
       profiles: [],
       draft: initial.draft,
     });
-    const preview = renderDraftPreview(initial.draft);
+    const preview = renderDraftPreview(initial.draft, 'studio&may');
     expect(html).toContain('Giữ phiên bản 1');
     expect(html).toContain('name="expectedRevision" value="1"');
     expect(html).toContain('&lt;/textarea&gt;&lt;script&gt;');
     expect(preview).toContain('&lt;/textarea&gt;&lt;script&gt;');
+    expect(preview).toContain('@studio&amp;may');
     expect(preview).toContain('Trò chuyện với An\n\nhttps://example.test/landing');
     expect(preview).toContain('Xem ảnh đính kèm');
     expect(

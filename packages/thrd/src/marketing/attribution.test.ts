@@ -4,8 +4,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import fixture from '../../docs/fixtures/betterwithan-attribution-v1.json';
-import domainFixture from '../../docs/fixtures/marketing-v1.json';
+import fixture from '../../../../docs/fixtures/betterwithan-attribution-v1.json';
+import domainFixture from '../../../../docs/fixtures/marketing-v1.json';
 import { MarketingDraftSchema } from '../types/marketing.js';
 import { createMarketingApp } from './app.js';
 import {

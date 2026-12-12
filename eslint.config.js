@@ -3,13 +3,12 @@ import tsparser from '@typescript-eslint/parser';
 
 export default [
   {
-    files: ['src/**/*.ts'],
+    files: ['packages/thrd/src/**/*.ts', 'apps/web/**/*.{ts,tsx}'],
     languageOptions: {
       parser: tsparser,
       parserOptions: {
         ecmaVersion: 2022,
         sourceType: 'module',
-        project: './tsconfig.json',
       },
     },
     plugins: {
@@ -25,7 +24,7 @@ export default [
     },
   },
   {
-    ignores: ['dist/**', 'node_modules/**', '**/*.test.ts', '**/*.config.*'],
+    ignores: ['**/dist/**', '**/.next/**', '**/*.test.ts', '**/*.config.*', '**/next-env.d.ts'],
   },
 ];
 
