@@ -3,7 +3,7 @@ User-agent: *
 Allow: /
 
 # Sitemap location
-Sitemap: https://pegasusheavyindustries.github.io/threads-mcp/sitemap.xml
+Sitemap: https://nampq11.github.io/thrd/sitemap.xml
 
 # AI Crawlers
 User-agent: GPTBot

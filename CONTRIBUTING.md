@@ -48,7 +48,7 @@ We welcome feature suggestions! Please create an issue with:
 
 ```bash
 # Clone your fork
-git clone https://github.com/your-username/threads-mcp.git thrd
+git clone https://github.com/your-username/thrd.git thrd
 cd thrd
 
 # Install dependencies

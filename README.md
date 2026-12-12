@@ -7,7 +7,7 @@ thrd provides a CLI, a Model Context Protocol (MCP) server, and an agent skill f
 [![Node](https://img.shields.io/badge/Node-%3E%3D18.0.0-green.svg)](https://nodejs.org/)
 [![Test Coverage](https://img.shields.io/badge/coverage-%3E90%25-brightgreen.svg)](https://vitest.dev/)
 
-🌐 **[Visit the Website](https://pegasusheavyindustries.github.io/threads-mcp/)** for a better reading experience!
+🌐 **[Visit the Website](https://nampq11.github.io/thrd/)** for a better reading experience!
 
 ## Features
 
@@ -103,7 +103,7 @@ package is separate; existing installations of it are not changed.
 
 ```bash
 # Clone the repository
-git clone https://github.com/nampq11/threads-mcp.git thrd
+git clone https://github.com/nampq11/thrd.git thrd
 cd thrd
 
 # Install dependencies
@@ -251,13 +251,13 @@ Run `npm run package:plugins` from the repository root with Node.js and the `zip
 
 After editing the canonical skill under `skills/threads/`, run `npm run sync:plugin-skill` and include the updated plugin copy in the same change. The ZIP build checks that the full skill tree matches, and CI runs that build for pull requests.
 
-For other agents, copy [`skills/threads/`](skills/threads/) to the agent's skill directory or run `npx skills add nampq11/threads-mcp --skill threads` from the project that should load it.
+For other agents, copy [`skills/threads/`](skills/threads/) to the agent's skill directory or run `npx skills add nampq11/thrd --skill threads` from the project that should load it.
 
 ### Running the Server
 
 ```bash
 # If installed globally
-threads-mcp
+thrd
 
 # If running from source
 pnpm run dev
@@ -271,7 +271,7 @@ Configure your MCP client (like Claude Desktop) to use this server:
 {
   "mcpServers": {
     "threads": {
-      "command": "threads-mcp",
+      "command": "thrd",
       "env": {
         "THREADS_ACCESS_TOKEN": "your-access-token",
         "THREADS_USER_ID": "your-user-id"
@@ -427,7 +427,7 @@ const client = new ThreadsClient({
 The client includes comprehensive error handling:
 
 ```typescript
-import { ThreadsAPIError } from 'threads-mcp';
+import { ThreadsAPIError } from '@nampham1106/thrd/dist/client/threads-client.js';
 
 try {
   await client.createThread({ text: 'Hello!' });
@@ -477,7 +477,7 @@ Copyright (c) 2025 Pegasus Heavy Industries LLC
 
 - [Marketing workspace contract and fixtures](https://github.com/nampq11/thrd/blob/main/docs/MARKETING_CONTRACT.md)
 - 📚 [Threads API Documentation](https://developers.facebook.com/docs/threads)
-- 🐛 [Report Issues](https://github.com/nampq11/threads-mcp/issues)
+- 🐛 [Report Issues](https://github.com/nampq11/thrd/issues)
 - 💬 [MCP Protocol Documentation](https://modelcontextprotocol.io/)
 
 ## Acknowledgments

@@ -8,8 +8,8 @@
 **Package**: @nampham1106/thrd
 **License**: MIT
 **Organization**: Pegasus Heavy Industries LLC
-**Repository**: https://github.com/nampq11/threads-mcp
-**Website**: https://pegasusheavy.github.io/threads-mcp/
+**Repository**: https://github.com/nampq11/thrd
+**Website**: https://nampq11.github.io/thrd/
 
 ## Description
 
@@ -303,17 +303,17 @@ OAuth URL will be printed to console. Copy and open manually.
 
 ## Links
 
-- **GitHub**: https://github.com/nampq11/threads-mcp
-- **Website**: https://pegasusheavy.github.io/threads-mcp/
+- **GitHub**: https://github.com/nampq11/thrd
+- **Website**: https://nampq11.github.io/thrd/
 - **npm**: https://www.npmjs.com/package/@nampham1106/thrd
-- **OAuth Guide**: https://github.com/nampq11/threads-mcp/blob/main/docs/OAUTH_SETUP.md
+- **OAuth Guide**: https://github.com/nampq11/thrd/blob/main/docs/OAUTH_SETUP.md
 - **Threads API Docs**: https://developers.facebook.com/docs/threads
 - **MCP Protocol**: https://modelcontextprotocol.io/
 
 ## Support
 
-- Report issues: https://github.com/nampq11/threads-mcp/issues
-- Read docs: https://github.com/nampq11/threads-mcp#readme
+- Report issues: https://github.com/nampq11/thrd/issues
+- Read docs: https://github.com/nampq11/thrd#readme
 
 ## License
 

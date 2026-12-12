@@ -16,7 +16,7 @@ Practical examples for using thrd.
 ### Setup
 
 ```typescript
-import { ThreadsClient } from 'threads-mcp';
+import { ThreadsClient } from '@nampham1106/thrd/dist/client/threads-client.js';
 
 const client = new ThreadsClient({
   accessToken: process.env.THREADS_ACCESS_TOKEN!,

@@ -378,7 +378,7 @@ For direct API access without MCP.
 ### Constructor
 
 ```typescript
-import { ThreadsClient } from 'threads-mcp';
+import { ThreadsClient } from '@nampham1106/thrd/dist/client/threads-client.js';
 
 const client = new ThreadsClient({
   accessToken: string;   // Required
@@ -587,7 +587,7 @@ class ThreadsAPIError extends Error {
 **Example:**
 
 ```typescript
-import { ThreadsAPIError } from 'threads-mcp';
+import { ThreadsAPIError } from '@nampham1106/thrd/dist/client/threads-client.js';
 
 try {
   await client.createThread({ text: 'Hello!' });

@@ -16,7 +16,7 @@ See [CLI usage](README.md#cli-and-agent-skill) for account setup and commands.
 For a source checkout:
 
 ```bash
-git clone https://github.com/nampq11/threads-mcp.git thrd
+git clone https://github.com/nampq11/thrd.git thrd
 cd thrd
 
 # Install dependencies

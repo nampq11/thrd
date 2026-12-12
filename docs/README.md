@@ -4,7 +4,7 @@ This directory contains the GitHub Pages website for thrd project.
 
 ## Website
 
-Visit: [https://pegasusheavyindustries.github.io/threads-mcp/](https://pegasusheavyindustries.github.io/threads-mcp/)
+Visit: [https://nampq11.github.io/thrd/](https://nampq11.github.io/thrd/)
 
 ## Files
 

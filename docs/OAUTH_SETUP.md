@@ -299,10 +299,10 @@ hostname and TLS settings. Register the matching redirect URI with Meta:
 - [Threads API Documentation](https://developers.facebook.com/docs/threads)
 - [Meta OAuth Documentation](https://developers.facebook.com/docs/facebook-login/guides/access-tokens)
 - [Threads API Permissions](https://developers.facebook.com/docs/threads/overview#permissions)
-- [GitHub Repository](https://github.com/nampq11/threads-mcp)
+- [GitHub Repository](https://github.com/nampq11/thrd)
 
 ## Need Help?
 
-- 🐛 [Report an issue](https://github.com/nampq11/threads-mcp/issues)
+- 🐛 [Report an issue](https://github.com/nampq11/thrd/issues)
 - 📚 [Read the main README](../README.md)
 - 💬 [MCP Protocol Documentation](https://modelcontextprotocol.io/)

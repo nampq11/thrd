@@ -2,7 +2,7 @@
   "name": "thrd",
   "short_name": "thrd",
   "description": "Production-ready Model Context Protocol server for Threads.com API",
-  "start_url": "/threads-mcp/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#000000",
   "theme_color": "#000000",

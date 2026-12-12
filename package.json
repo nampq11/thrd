@@ -4,7 +4,7 @@
   "description": "thrd is a CLI, MCP server, and agent skill for Meta Threads",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/nampq11/threads-mcp.git"
+    "url": "git+https://github.com/nampq11/thrd.git"
   },
   "type": "module",
   "main": "dist/index.js",
