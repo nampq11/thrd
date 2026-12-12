@@ -57,11 +57,12 @@ Khi chưa rõ một lượt gửi đã thành công, kiểm tra Threads trước
 khóa idempotency mới.
 
 Dùng URL theo dõi trong bản nháp trước khi duyệt. **Dùng URL theo dõi** cập nhật
-cả trường liên kết và các bản sao của cùng URL trong nội dung bài. Bảng báo cáo phân biệt phiên
-đến, lượt mở app và lần gửi tin đầu thành công, rồi ghi giờ hẹn, giờ đăng và lỗi của từng bài.
+cả trường liên kết và các bản sao của cùng URL trong nội dung bài. Với pilot
+Betterwithan, đọc lượt đến, lượt mở app và lượt gửi tin đầu theo bài trong Umami.
+Dùng bảng **Báo cáo** của thrd để xem giờ hẹn, giờ đăng và lỗi của từng bài.
 Bài đăng trong vòng 5 phút sau giờ hẹn tính là đúng giờ, chia cho số bài đến hạn và chưa hủy.
-`report.read` trả cùng số liệu trong `publication` của từng bài và `publishing`.
-[Hợp đồng Betterwithan](BETTERWITHAN_ATTRIBUTION.md) · [Kịch bản nghiệm thu và pilot](MARKETING_PILOT.md)
+`report.read` trả cùng số liệu xuất bản trong `publication` của từng bài và `publishing`.
+[Đo chuyển đổi với Umami](BETTERWITHAN_ATTRIBUTION.md#pilot-betterwithan-đo-trong-umami) · [Kịch bản nghiệm thu và pilot](MARKETING_PILOT.md)
 
 ## Hôm nay, hộp thư và thử nghiệm
 
