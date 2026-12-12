@@ -170,7 +170,8 @@ export async function runCli(
   const [command, subcommand, ...rest] = args;
   if (args.length === 1 && (command === '-h' || command === '--help')) return usage;
   if (args.length === 1 && command === 'skill') {
-    const guide = new URL('../skills/threads/references/usage.md', import.meta.url);
+    const root = import.meta.url.endsWith('.ts') ? '../../../' : '../';
+    const guide = new URL(`${root}skills/threads/references/usage.md`, import.meta.url);
     return (await readFile(guide, 'utf8')).trimEnd();
   }
 

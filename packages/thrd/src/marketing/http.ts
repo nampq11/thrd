@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { MarketingError } from '../types/marketing.js';
 
 export class HttpError extends Error {
   constructor(
@@ -8,6 +9,21 @@ export class HttpError extends Error {
   ) {
     super(message);
   }
+}
+
+export const byCode: Record<string, number> = {
+  INVALID_INPUT: 400,
+  UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  INVALID_STATE: 409,
+  IDEMPOTENCY_CONFLICT: 409,
+  REVISION_CONFLICT: 409,
+};
+
+export function check<T extends { ok: true }>(result: T | { ok: false; error: MarketingError }): T {
+  if (!result.ok) throw new HttpError(byCode[result.error.code] ?? 400, result.error.message);
+  return result;
 }
 
 export function respond(
@@ -86,8 +102,8 @@ export function csrfToken(session: string): string {
 }
 
 const cookieName = 'thrd_marketing';
-export function readSession(req: IncomingMessage): string | undefined {
-  for (const cookie of req.headers.cookie?.split(';') ?? []) {
+export function readSession(header?: string): string | undefined {
+  for (const cookie of header?.split(';') ?? []) {
     const [name, value] = cookie.trim().split('=', 2);
     if (name === cookieName && value && /^[a-zA-Z0-9_-]+$/.test(value)) return value;
   }

@@ -1,6 +1,6 @@
 # Marketing workspace contract (v1)
 
-[Zod schemas and TypeScript types](../src/types/marketing.ts) define the same
+[Zod schemas and TypeScript types](../packages/thrd/src/types/marketing.ts) define the same
 payloads for web, MCP and CLI. [The JSON fixture](fixtures/marketing-v1.json)
 contains requests and their expected responses. Consumers can use the fixture
 without a backend. The existing Threads command and tool contracts continue

@@ -36,7 +36,7 @@ const sections = {
 type TodayTasks = Record<keyof typeof sections, TodayTask[]>;
 
 function renderTasks(tasks: TodayTasks): string {
-  return (Object.keys(sections) as (keyof TodayTasks)[])
+  const cards = (Object.keys(sections) as (keyof TodayTasks)[])
     .map((key) => {
       const [title, empty] = sections[key];
       const items = tasks[key];
@@ -46,6 +46,7 @@ function renderTasks(tasks: TodayTasks): string {
       return `<section><h2>${e(title)}</h2>${body}</section>`;
     })
     .join('');
+  return `<div class="task-grid">${cards}</div>`;
 }
 
 function workspaceDate(now: Date, timeZone: string): string {

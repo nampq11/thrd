@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import fixture from '../../docs/fixtures/marketing-v1.json';
+import fixture from '../../../../docs/fixtures/marketing-v1.json';
 import { MarketingDraftSchema } from '../types/marketing.js';
 import type { MarketingActor } from './accounts.js';
 import { marketingLandingLink } from './attribution-link.js';

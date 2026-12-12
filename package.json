@@ -1,81 +1,38 @@
 {
-  "name": "@nampham1106/thrd",
-  "version": "1.3.1",
-  "description": "thrd is a CLI, MCP server, and agent skill for Meta Threads",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/nampq11/thrd.git"
-  },
+  "name": "thrd-workspace",
+  "private": true,
   "type": "module",
-  "main": "dist/index.js",
-  "files": [
-    "dist/**/*.js",
-    "dist/**/*.js.map",
-    "dist/**/*.d.ts",
-    "dist/**/*.d.ts.map",
-    "docs/OAUTH_SETUP.md",
-    "skills/threads/SKILL.md",
-    "skills/threads/references/usage.md"
-  ],
-  "bin": {
-    "thrd": "dist/index.js",
-    "threads-mcp": "dist/index.js"
-  },
-  "scripts": {
-    "build": "tsc",
-    "dev": "tsx src/index.ts",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
-    "lint": "eslint src --ext .ts",
-    "lint:fix": "eslint src --ext .ts --fix",
-    "format": "prettier --write \"src/**/*.ts\"",
-    "format:check": "prettier --check \"src/**/*.ts\"",
-    "prepare": "husky",
-    "check:package": "tsx scripts/check-package.ts",
-    "package:plugins": "node scripts/package-plugins.mjs",
-    "sync:plugin-skill": "node scripts/package-plugins.mjs --sync-skill",
-    "prepublishOnly": "pnpm build && pnpm check:package"
-  },
-  "keywords": [
-    "mcp",
-    "threads",
-    "meta",
-    "social-media",
-    "api"
-  ],
-  "author": "Pegasus Heavy Industries LLC",
-  "license": "MIT",
-  "publishConfig": {
-    "access": "public"
-  },
   "packageManager": "pnpm@10.20.0",
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.4",
-    "axios": "^1.7.9",
-    "zod": "^3.24.1",
-    "zod-to-json-schema": "^3.25.0"
+  "scripts": {
+    "build": "pnpm -r build",
+    "dev": "pnpm --filter @nampham1106/thrd dev",
+    "dev:web": "pnpm --filter @nampham1106/thrd build && pnpm --filter @thrd/web dev",
+    "test": "pnpm --filter @nampham1106/thrd test",
+    "test:watch": "pnpm --filter @nampham1106/thrd test:watch",
+    "test:coverage": "pnpm --filter @nampham1106/thrd test:coverage",
+    "test:web": "pnpm --filter @thrd/web test",
+    "lint": "eslint packages/thrd/src apps/web",
+    "lint:fix": "pnpm lint --fix",
+    "format": "prettier --write 'packages/thrd/src/**/*.ts' 'apps/web/{app,components,lib}/**/*.{ts,tsx}'",
+    "format:check": "prettier --check 'packages/thrd/src/**/*.ts' 'apps/web/{app,components,lib}/**/*.{ts,tsx}'",
+    "prepare": "husky",
+    "check:package": "pnpm --filter @nampham1106/thrd check:package",
+    "package:plugins": "node scripts/package-plugins.mjs",
+    "sync:plugin-skill": "node scripts/package-plugins.mjs --sync-skill"
   },
   "devDependencies": {
     "@commitlint/cli": "^20.2.0",
     "@commitlint/config-conventional": "^20.2.0",
-    "@types/node": "^22.10.2",
     "@typescript-eslint/eslint-plugin": "^8.18.2",
     "@typescript-eslint/parser": "^8.18.2",
-    "@vitest/coverage-v8": "^2.1.8",
     "eslint": "^9.17.0",
     "husky": "^9.1.7",
     "lint-staged": "^16.2.7",
     "prettier": "^3.4.2",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
-  },
-  "engines": {
-    "node": ">=18.0.0"
+    "typescript": "^5.7.2"
   },
   "lint-staged": {
-    "*.ts": [
+    "*.{ts,tsx}": [
       "eslint --fix",
       "prettier --write"
     ],

@@ -169,7 +169,7 @@ const client = new ThreadsClient({
 ## Project Structure
 
 ```
-src/
+packages/thrd/src/
 ├── auth/               # OAuth 2.0 implementation
 │   ├── oauth.ts       # Core OAuth functionality
 │   └── oauth-server.ts # Automatic OAuth server
@@ -184,8 +184,9 @@ src/
 │   └── webhook.ts
 └── index.ts           # Entry point with OAuth detection
 
+apps/web/              # Next.js marketing workspace
 docs/                  # GitHub Pages site (Threads-styled)
-examples/              # Usage examples including OAuth setup
+packages/thrd/examples/ # CLI usage examples including OAuth setup
 ```
 
 ## OAuth Authentication

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import fixture from '../../../docs/fixtures/marketing-v1.json';
+import fixture from '../../../../../docs/fixtures/marketing-v1.json';
 import {
   MarketingAccountSchema,
   MarketingCampaignSchema,

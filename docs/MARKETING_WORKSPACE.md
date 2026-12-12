@@ -6,8 +6,10 @@ hoặc Agent Skill + CLI. Worker xuất bản theo giờ đã hẹn.
 
 ## Khởi chạy từ mã nguồn
 
-Dùng Node.js 18+ và pnpm. Chạy `pnpm install --frozen-lockfile` rồi `pnpm build`.
-Các lệnh `thrd` dưới đây tương ứng với `node dist/index.js` khi chạy từ checkout.
+Dùng Node.js 22 LTS và pnpm cho web. Chạy `pnpm install --frozen-lockfile`.
+Dùng `pnpm dev:web` khi phát triển, hoặc `pnpm build` rồi
+`pnpm --filter @thrd/web start` để chạy bản production. Các lệnh `thrd` dưới đây
+tương ứng với `node packages/thrd/dist/index.js` khi chạy từ checkout đã build.
 
 | Biến                                   | Giá trị                                                                                                                                  |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -19,11 +21,25 @@ Các lệnh `thrd` dưới đây tương ứng với `node dist/index.js` khi ch
 | `THREADS_APP_ID`, `THREADS_APP_SECRET` | Thông tin ứng dụng Meta có quyền Threads cơ bản và xuất bản.                                                                             |
 
 Đặt reverse proxy HTTPS trước máy chủ nội bộ. Đăng ký chính xác
-`<THRD_MARKETING_ORIGIN>/oauth/threads/callback` trong Meta và chạy
-`thrd marketing serve`. Mở trang `/`, tạo workspace và lưu khóa chủ sở hữu được
+`<THRD_MARKETING_ORIGIN>/oauth/threads/callback` trong Meta và chạy web production.
+Lệnh `thrd marketing serve` vẫn chạy giao diện HTML cũ nếu không cài app web.
+Chỉ chạy một trong hai trên cùng cổng. Mở `/`, tạo workspace và lưu khóa chủ sở hữu được
 hiển thị một lần. Kết nối tài khoản Meta thử, kiểm tra tên `@tài_khoản`, rồi tạo
 chiến dịch và soạn bài. Lưu thư mục dữ liệu trên ổ bền vững và giới hạn quyền truy
 cập của tiến trình vận hành vì thư mục có thông tin kết nối Meta.
+
+Trang đăng nhập, thiết lập, tổng quan và bản nháp được render bởi `apps/web`.
+Các màn hình Hôm nay, hồ sơ, hộp thư, báo cáo và thiết lập đo lường vẫn dùng
+HTML hiện có trên cùng origin. Web dùng lại session, OAuth, API và biểu mẫu
+ghi dữ liệu từ `packages/thrd`; không cần chạy thêm một máy chủ `thrd marketing serve`.
+
+## Xem trước và quản lý bản nháp
+
+Trong workspace, chọn **Bản nháp** dưới tài khoản Threads muốn đăng bài. Mở một
+bản nháp để xem nội dung đã lưu theo bố cục Threads, gồm tên tài khoản, nội dung
+và liên kết mở tệp đính kèm nếu có. Khung **Xuất bản** tách riêng trạng thái,
+duyệt phiên bản và lịch đăng. Sau khi sửa nội dung, chọn **Lưu thay đổi** để cập
+nhật bản xem trước trước khi duyệt.
 
 ## Kết nối trợ lý và worker
 

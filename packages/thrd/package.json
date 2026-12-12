@@ -1,0 +1,71 @@
+{
+  "name": "@nampham1106/thrd",
+  "version": "1.3.1",
+  "description": "thrd is a CLI, MCP server, and agent skill for Meta Threads",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nampq11/thrd.git"
+  },
+  "type": "module",
+  "main": "dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./marketing": {
+      "types": "./dist/marketing/web-interface.d.ts",
+      "default": "./dist/marketing/web-interface.js"
+    },
+    "./*": "./*"
+  },
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map",
+    "docs/OAUTH_SETUP.md",
+    "skills/threads/SKILL.md",
+    "skills/threads/references/usage.md"
+  ],
+  "bin": {
+    "thrd": "dist/index.js",
+    "threads-mcp": "dist/index.js"
+  },
+  "scripts": {
+    "build": "node ../../scripts/stage-cli-assets.mjs && tsc",
+    "dev": "tsx src/index.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "check:package": "npm run prepack && tsx scripts/check-package.ts",
+    "prepack": "node ../../scripts/stage-cli-assets.mjs",
+    "prepublishOnly": "pnpm build && pnpm check:package"
+  },
+  "keywords": [
+    "mcp",
+    "threads",
+    "meta",
+    "social-media",
+    "api"
+  ],
+  "author": "Pegasus Heavy Industries LLC",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "packageManager": "pnpm@10.20.0",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.4",
+    "axios": "^1.7.9",
+    "zod": "^3.24.1",
+    "zod-to-json-schema": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@vitest/coverage-v8": "^2.1.8",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

@@ -52,7 +52,7 @@ The server provides the following MCP tools:
 
 Before you begin, you'll need:
 
-1. **Node.js 18+** - [Download here](https://nodejs.org/)
+1. **Node.js 18+** for the CLI/MCP; **Node.js 22 LTS** for the web app
 2. **pnpm (source builds only)** - Install with `npm install -g pnpm`
 3. **Meta Developer Account** - [Sign up here](https://developers.facebook.com/)
 4. **Threads Account** - Your personal Threads account
@@ -109,14 +109,14 @@ cd thrd
 # Install dependencies
 pnpm install
 
-# Build the project
-pnpm run build
+# Build the CLI/MCP package
+pnpm --filter @nampham1106/thrd build
 ```
 
-To try your local build with `npx`, run `pnpm pack` and pass
-the resulting archive to `npx`:
+To try your local build with `npx`, pack the CLI from the checkout root:
 
 ```bash
+pnpm --dir packages/thrd pack --pack-destination ../..
 npx --yes ./nampham1106-thrd-1.3.1.tgz --help
 ```
 
@@ -126,7 +126,7 @@ npx --yes ./nampham1106-thrd-1.3.1.tgz --help
 
 The simplest way is to let the server handle OAuth automatically. To run from
 a source build instead of npm, use `"command": "node"` with
-`"args": ["/absolute/path/to/thrd/dist/index.js"]`.
+`"args": ["/absolute/path/to/thrd/packages/thrd/dist/index.js"]`.
 
 **For Claude Desktop**, edit your config file:
 
@@ -335,33 +335,24 @@ Configure your MCP client (like Claude Desktop) to use this server:
 
 ```
 thrd/
-├── src/
-│   ├── client/           # Threads API client
-│   │   ├── __tests__/    # Client tests
-│   │   └── threads-client.ts
-│   ├── server/           # MCP server implementation
-│   │   ├── __tests__/    # Server tests
-│   │   └── server.ts
-│   ├── types/            # TypeScript types & Zod schemas
-│   │   ├── __tests__/    # Type tests
-│   │   └── threads.ts
-│   └── index.ts          # Entry point
-├── dist/                 # Compiled output
-├── coverage/             # Test coverage reports
-└── tests/                # Integration tests
+├── apps/web/             # Next.js workspace with daisyUI
+├── packages/thrd/        # Published CLI, MCP, worker, and marketing core
+└── docs/                 # Static GitHub Pages site and documentation
 ```
 
 ### Available Scripts
 
 ```bash
 # Development
-pnpm run dev              # Run in development mode with tsx
-pnpm run build            # Compile TypeScript to JavaScript
+pnpm dev                  # Run the CLI from source
+pnpm dev:web              # Start the workspace web app
+pnpm build                # Build the CLI and web app
 
 # Testing
 pnpm test                 # Run tests once
 pnpm test:watch          # Run tests in watch mode
 pnpm test:coverage       # Generate coverage report
+pnpm test:web             # Exercise the built workspace (run pnpm build first)
 
 # Code Quality
 pnpm run lint            # Lint code with ESLint
@@ -369,6 +360,8 @@ pnpm run format          # Format code with Prettier
 ```
 
 ### Running Tests
+
+See the [workspace setup guide](docs/MARKETING_WORKSPACE.md) for the environment variables the web app needs.
 
 The project has comprehensive test coverage (>90%):
 

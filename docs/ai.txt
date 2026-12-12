@@ -133,6 +133,8 @@ Manual token configuration also supported:
 
 ### Core Components
 
+The paths below are relative to `packages/thrd/`. The Next.js web app lives in `apps/web/`.
+
 **src/index.ts** - Entry point, handles OAuth vs manual token detection
 **src/server.ts** - MCP server implementation with tool handlers
 **src/client/threads-client.ts** - Threads API client with all methods

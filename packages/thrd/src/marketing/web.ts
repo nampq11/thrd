@@ -12,10 +12,13 @@ import type { MarketingApp } from './app.js';
 import { replaceLandingLinks } from './attribution-link.js';
 import { AttributionConfigError } from './attribution.js';
 import type { DraftLocation } from './draft-store.js';
+import { draftCollection, draftForReview, draftLabels, jobLabels } from './draft-page-data.js';
 import { parseDraftForm, renderDraftForm, renderDraftPreview } from './draft-view.js';
 import { experimentPage } from './experiments-web.js';
 import {
   bearer,
+  byCode,
+  check,
   csrfToken,
   formBody,
   HttpError,
@@ -29,6 +32,7 @@ import { handleInboxPage } from './inbox-web.js';
 import type { PostPublication } from './publication-report.js';
 import {
   accountPath,
+  chevron,
   draftPath,
   escapeHtml as e,
   field,
@@ -39,27 +43,8 @@ import {
 } from './page.js';
 import { parseProfileForm, renderProfileForm, renderProfileStartForm } from './profile-form.js';
 import { ProfileError, reviewProfile } from './profiles.js';
-import {
-  requiresPublicationReference,
-  resolveLocalPublishAt,
-  type JobReason,
-} from './scheduler.js';
+import { resolveLocalPublishAt, type JobReason } from './scheduler.js';
 import { renderTodayDemo, renderTodayPage } from './today.js';
-
-const byCode: Record<string, number> = {
-  INVALID_INPUT: 400,
-  UNAUTHENTICATED: 401,
-  FORBIDDEN: 403,
-  NOT_FOUND: 404,
-  INVALID_STATE: 409,
-  IDEMPOTENCY_CONFLICT: 409,
-  REVISION_CONFLICT: 409,
-};
-
-function check<T extends { ok: true }>(result: T | { ok: false; error: MarketingError }): T {
-  if (!result.ok) throw new HttpError(byCode[result.error.code] ?? 400, result.error.message);
-  return result;
-}
 
 function sendJson(res: ServerResponse, data: { ok: boolean; error?: { code: string } }): void {
   respond(
@@ -75,12 +60,6 @@ function html(res: ServerResponse, title: string, body: string, csrf?: string): 
   respond(res, 200, 'text/html', page(title, body, csrf), 'same-origin');
 }
 
-const draftLabels = {
-  draft: 'Bản nháp',
-  approved: 'Đã duyệt',
-  scheduled: 'Đã hẹn giờ',
-  published: 'Đã đăng',
-};
 const permissionLabels: Record<MarketingPermission, string> = {
   'draft.read': 'Đọc bản nháp',
   'draft.create': 'Tạo bản nháp',
@@ -90,18 +69,6 @@ const permissionLabels: Record<MarketingPermission, string> = {
   'post.publish': 'Xuất bản (worker)',
   'post.reply': 'Trả lời bài viết',
   'report.read': 'Đọc báo cáo',
-};
-const jobLabels = {
-  pending: 'Đang chờ',
-  preparing: 'Đang chuẩn bị',
-  dispatching: 'Đang gửi đến Threads',
-  confirming: 'Đang xác nhận bài đã đăng',
-  retrying: 'Chờ thử lại',
-  reconnecting: 'Cần kết nối lại',
-  needs_review: 'Cần kiểm tra trên Threads',
-  failed: 'Đăng thất bại',
-  published: 'Đã đăng',
-  canceled: 'Đã hủy',
 };
 const reasonLabels: Record<JobReason, string> = {
   draft_changed: 'Bản nháp đã thay đổi',
@@ -121,6 +88,11 @@ const reasonLabels: Record<JobReason, string> = {
   manually_confirmed_unpublished: 'Chủ workspace xác nhận chưa đăng',
 };
 const defaultGrants: MarketingPermission[] = ['draft.read', 'draft.create', 'draft.edit'];
+
+function draftBadge(status: MarketingDraft['status'], needsReview: boolean): string {
+  if (needsReview) return `<span class="badge badge-warning">${jobLabels.needs_review}</span>`;
+  return `<span class="badge${status === 'published' ? ' badge-success' : ''}">${draftLabels[status]}</span>`;
+}
 
 function permissionFields(grants: MarketingPermission[]): string {
   return `<fieldset><legend>Quyền trên tài khoản này</legend>${MarketingAccountPermissionSchema.options
@@ -349,33 +321,50 @@ async function workspacePage(ctx: WebContext, route: string | undefined): Promis
     owner && app.oauthConfigured
       ? postForm(`${base}/connect`, csrf, '<button>Kết nối Threads</button>')
       : '';
+  const accountRows = accounts.map((account) => {
+    const url = accountPath(workspaceId, account.accountId);
+    const connected = account.connectionStatus === 'connected';
+    const reconnect =
+      owner && app.oauthConfigured
+        ? postForm(
+            `${base}/connect`,
+            csrf,
+            `${hidden('accountId', account.accountId)}<button class="secondary">Kết nối lại</button>`
+          )
+        : '';
+    return `<li><div class="item-row"><h3>@${e(account.username)}</h3><span class="badge ${connected ? 'badge-success' : 'badge-warning'}">${connected ? 'Đã kết nối' : 'Cần kết nối lại'}</span></div>
+      <nav class="quick-links" aria-label="Tài khoản @${e(account.username)}">${accountLinks(url)}</nav>${reconnect}</li>`;
+  });
+  const campaignRows = campaigns.map(
+    (campaign) =>
+      `<li class="item-row"><span>${e(campaign.name)}</span><small><code>${e(campaign.campaignCode)}</code></small></li>`
+  );
   html(
     res,
     workspace.name,
-    `<p class="muted">Múi giờ ${e(workspace.timeZone)}</p><nav><a href="${base}/today">Hôm nay</a>${owner ? `<a href="${base}/profiles">Hồ sơ sản phẩm</a><a href="${base}/assistant">Kết nối trợ lý</a><a href="${base}/attribution">Đo lường</a>` : ''}</nav><section><h2>Tài khoản Threads</h2>${itemList(
-      accounts.map((account) => {
-        const url = accountPath(workspaceId, account.accountId);
-        const reconnect =
-          owner && app.oauthConfigured
-            ? postForm(
-                `${base}/connect`,
-                csrf,
-                `${hidden('accountId', account.accountId)}<button class="secondary">Kết nối lại</button>`
-              )
-            : '';
-        return `<strong>@${e(account.username)}</strong> · ${account.connectionStatus === 'connected' ? 'Đã kết nối' : 'Cần kết nối lại'}<nav>${accountLinks(url)}</nav>${reconnect}`;
-      }),
-      'Chưa có tài khoản Threads.'
-    )}${connect}${owner && !app.oauthConfigured ? '<p>Cấu hình ứng dụng Meta trên máy chủ để kết nối Threads.</p>' : ''}</section><section><h2>Chiến dịch</h2>${itemList(
-      campaigns.map((campaign) => `${e(campaign.name)} · <code>${e(campaign.campaignCode)}</code>`),
-      'Chưa có chiến dịch.'
-    )}${owner ? postForm(base, csrf, `${field('Tên chiến dịch', 'name')}<button>Tạo chiến dịch</button>`) : ''}</section>`,
+    `<p class="muted">Múi giờ ${e(workspace.timeZone)}</p>
+      <nav class="page-nav" aria-label="Không gian làm việc"><a href="${base}" aria-current="page">Tổng quan</a><a href="${base}/today">Hôm nay</a>${owner ? `<a href="${base}/profiles">Hồ sơ sản phẩm</a><a href="${base}/assistant">Kết nối trợ lý</a><a href="${base}/attribution">Đo lường</a>` : ''}</nav>
+      <div class="split-layout">
+        <section><h2>Tài khoản Threads</h2>${accountRows.length ? `<ul class="item-list">${accountRows.join('')}</ul>` : '<p class="muted">Chưa có tài khoản Threads.</p>'}${connect}${owner && !app.oauthConfigured ? '<p>Cấu hình ứng dụng Meta trên máy chủ để kết nối Threads.</p>' : ''}</section>
+        <section><h2>Chiến dịch</h2>${campaignRows.length ? `<ul class="item-list">${campaignRows.join('')}</ul>` : '<p class="muted">Chưa có chiến dịch.</p>'}${owner ? postForm(base, csrf, `${field('Tên chiến dịch', 'name')}<button>Tạo chiến dịch</button>`) : ''}</section>
+      </div>`,
     csrf
   );
 }
 
-function accountLinks(base: string): string {
-  return `<a href="${base}/drafts">Bản nháp</a><a href="${base}/inbox">Hộp thư</a><a href="${base}/report">Báo cáo</a><a href="${base}/experiments">Thử nghiệm</a>`;
+function accountLinks(base: string, current?: string, detail = false): string {
+  const links = {
+    drafts: 'Bản nháp',
+    inbox: 'Hộp thư',
+    report: 'Báo cáo',
+    experiments: 'Thử nghiệm',
+  };
+  return Object.entries(links)
+    .map(
+      ([route, label]) =>
+        `<a href="${base}/${route}"${current === route ? ` aria-current="${detail ? 'location' : 'page'}"` : ''}>${label}</a>`
+    )
+    .join('');
 }
 
 async function accountPage(
@@ -392,7 +381,7 @@ async function accountPage(
   const account = accounts.find((entry) => entry.accountId === accountId);
   if (!account) throw new HttpError(404, 'Không tìm thấy tài khoản Threads.');
   const workspaceUrl = workspacePath(workspaceId);
-  const nav = `<nav><a href="${workspaceUrl}">${e(workspace.name)}</a><a href="${workspaceUrl}/today">Hôm nay</a>${accountLinks(base)}</nav>`;
+  const nav = `<nav class="page-nav" aria-label="Tài khoản @${e(account.username)}"><a href="${workspaceUrl}">${e(workspace.name)}</a><a href="${workspaceUrl}/today">Hôm nay</a>${accountLinks(base, route, Boolean(draftId))}</nav>`;
   if (route === 'inbox') {
     const result = await handleInboxPage({
       inbox: app.inbox,
@@ -551,41 +540,39 @@ async function accountPage(
   }
   const campaigns = check(await app.drafts.listCampaigns(actor.actorId, { workspaceId })).campaigns;
   const profiles = await app.profiles.list(workspaceId);
-  const accountJobs = await app.scheduler.list(actor.actorId, scope);
   if (!draftId) {
-    const reviewIds = new Set(
-      accountJobs.filter((job) => job.status === 'needs_review').map((job) => job.draftId)
-    );
-    const { drafts } = check(await app.drafts.list(actor.actorId, scope));
-    const rows = await Promise.all(
-      drafts.map(async (draft) => {
-        const outdated =
-          draft.profile && (await app.profiles.isOutdated(workspaceId, draft.profile));
-        return `<a href="${path}/${e(draft.draftId)}">${e(draft.content.objective)}</a> · ${reviewIds.has(draft.draftId) ? jobLabels.needs_review : draftLabels[draft.status]}${outdated ? ' · Hồ sơ đã có phiên bản mới' : ''}`;
-      })
+    const rows = (await draftCollection(app, actor, scope)).map(
+      ({ draft, needsReview, outdated }) =>
+        `<li class="linked-row"><a class="list-link" href="${draftPath(base, draft.draftId)}"><span class="row-title">${e(draft.content.objective)}</span>${draftBadge(draft.status, needsReview)}${chevron}</a>${outdated ? '<small>Hồ sơ đã có phiên bản mới</small>' : ''}</li>`
     );
     html(
       res,
       `Bản nháp của @${account.username}`,
-      `${nav}<section><h2>Bài viết</h2>${itemList(rows, 'Chưa có bản nháp.')}</section><section><h2>Soạn bản nháp</h2>${campaigns.length ? renderDraftForm({ action, csrf, campaigns, profiles }) : `<p><a href="${workspacePath(workspaceId)}">Tạo chiến dịch</a> để bắt đầu soạn.</p>`}</section>`,
+      `${nav}<div class="split-layout draft-layout">
+        <section><div class="panel-heading"><h2>Bài viết</h2>${campaigns.length ? '<a class="button-link" href="#soan-ban-nhap">Soạn bản nháp</a>' : ''}</div>${rows.length ? `<ul class="item-list">${rows.join('')}</ul>` : '<p class="muted">Chưa có bản nháp.</p>'}</section>
+        <section id="soan-ban-nhap" tabindex="-1"><h2>Soạn bản nháp</h2>${campaigns.length ? renderDraftForm({ action, csrf, campaigns, profiles }) : `<p><a href="${workspaceUrl}">Tạo chiến dịch</a> để bắt đầu soạn.</p>`}</section>
+      </div>`,
       csrf
     );
     return;
   }
-  const { draft } = check(await app.drafts.get(actor.actorId, { ...scope, draftId }));
-  const jobs = accountJobs.filter((job) => job.draftId === draftId);
-  const reviewJob = jobs.find((job) => job.status === 'needs_review');
-  const tracking = await app.attribution.trackingUrl(workspaceId, accountId, draftId);
-  const canEdit =
-    draft.status !== 'published' &&
-    (await app.accounts.authorize(actor, workspaceId, accountId, 'draft.edit'));
+  const {
+    draft,
+    jobs,
+    reviewJob,
+    tracking,
+    outdated,
+    canEdit,
+    canApprove,
+    canSchedule,
+    canConfirmPublished,
+    canConfirmUnpublished,
+    canTrack,
+  } = await draftForReview(app, actor, scope, draftId);
   const requestFields = () =>
     `${hidden('expectedRevision', draft.revision)}${hidden('idempotencyKey', randomUUID())}`;
   const controls = [];
-  if (
-    draft.status === 'draft' &&
-    (await app.accounts.authorize(actor, workspaceId, accountId, 'draft.approve'))
-  ) {
+  if (canApprove) {
     controls.push(
       postForm(
         action,
@@ -594,11 +581,7 @@ async function accountPage(
       )
     );
   }
-  if (
-    !reviewJob &&
-    (draft.status === 'approved' || draft.status === 'scheduled') &&
-    (await app.accounts.authorize(actor, workspaceId, accountId, 'draft.schedule'))
-  ) {
+  if (canSchedule) {
     controls.push(
       postForm(
         action,
@@ -615,7 +598,7 @@ async function accountPage(
         )
       );
   }
-  if (reviewJob && (await app.accounts.isOwner(actor, workspaceId))) {
+  if (reviewJob && canConfirmPublished) {
     controls.push(
       postForm(
         action,
@@ -623,7 +606,7 @@ async function accountPage(
         `${requestFields()}${field('Liên kết hoặc ID bài đã đăng trên Threads', 'postId', 'text', reviewJob.threadsPostId ?? '')}<button name="intent" value="confirm-published">Xác nhận đã đăng</button>`
       )
     );
-    if (!requiresPublicationReference(reviewJob)) {
+    if (canConfirmUnpublished) {
       controls.push(
         postForm(
           action,
@@ -634,24 +617,34 @@ async function accountPage(
     }
   }
   const metadata = draftMetadata(draft);
-  const outdated = draft.profile && (await app.profiles.isOutdated(workspaceId, draft.profile));
   const trackingBlock = tracking
-    ? `<p>Mã theo dõi <code>${e(tracking)}</code></p>${canEdit && !reviewJob && (tracking !== draft.content.linkUrl || replaceLandingLinks(draft.content.text, tracking, draft) !== draft.content.text) ? postForm(action, csrf, `${requestFields()}<button class="secondary" name="intent" value="track">Dùng URL theo dõi</button>`) : ''}`
+    ? `<p>Mã theo dõi <code>${e(tracking)}</code></p>${canTrack ? postForm(action, csrf, `${requestFields()}<button class="secondary" name="intent" value="track">Dùng URL theo dõi</button>`) : ''}`
+    : '';
+  const history = jobs.length
+    ? `<section><h2>Lịch sử xuất bản</h2>${itemList(
+        jobs.map(
+          (job) =>
+            `${e(formatLocalTime(job.publishAt, job.timeZone))} · ${jobLabels[job.status]}${job.status === 'reconnecting' ? ` · <a href="${workspacePath(workspaceId)}">Kết nối lại tài khoản</a>` : ''}`
+        ),
+        ''
+      )}</section>`
+    : '';
+  const edit = canEdit
+    ? `<section><h2>Sửa bản nháp</h2>${renderDraftForm({ action, csrf, campaigns, profiles, draft })}</section>`
     : '';
   html(
     res,
     draft.content.objective,
-    `${nav}<section><h2>Xem trước · Phiên bản ${draft.revision}</h2><p><strong>@${e(account.username)}</strong> · ${reviewJob ? jobLabels.needs_review : draftLabels[draft.status]}</p>${outdated ? '<p>Hồ sơ sản phẩm đã có phiên bản mới. Kiểm tra nội dung trước khi đăng.</p>' : ''}${renderDraftPreview(draft)}${metadata}${trackingBlock}${controls.join('')}</section>${
-      jobs.length
-        ? `<section><h2>Lịch sử xuất bản</h2>${itemList(
-            jobs.map(
-              (job) =>
-                `${e(formatLocalTime(job.publishAt, job.timeZone))} · ${jobLabels[job.status]}${job.status === 'reconnecting' ? ` · <a href="${workspacePath(workspaceId)}">Kết nối lại tài khoản</a>` : ''}`
-            ),
-            ''
-          )}</section>`
-        : ''
-    }${canEdit && !reviewJob ? `<section><h2>Sửa bản nháp</h2>${renderDraftForm({ action, csrf, campaigns, profiles, draft })}</section>` : ''}`,
+    `${nav}<div class="split-layout draft-layout">
+      ${renderDraftPreview(draft, account.username)}
+      <div class="admin-stack">
+        <section><div class="panel-heading"><h2>Xuất bản</h2>${draftBadge(draft.status, Boolean(reviewJob))}</div>
+          ${outdated ? '<p class="notice">Hồ sơ sản phẩm đã có phiên bản mới. Kiểm tra nội dung trước khi đăng.</p>' : ''}
+          ${metadata}${trackingBlock}${controls.join('')}
+        </section>
+        ${edit}${history}
+      </div>
+    </div>`,
     csrf
   );
 }
@@ -729,7 +722,7 @@ function withEditUrls(origin: string, result: OperationResult): OperationRespons
   return result;
 }
 
-export function createMarketingServer(app: MarketingApp, origin: string) {
+export function createMarketingRequestHandler(app: MarketingApp, origin: string) {
   const secure = new URL(origin).protocol === 'https:';
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', origin);
@@ -762,7 +755,7 @@ export function createMarketingServer(app: MarketingApp, origin: string) {
       sendJson(res, withEditUrls(origin, result));
       return;
     }
-    const session = readSession(req);
+    const session = readSession(req.headers.cookie);
     const actor = await app.accounts.authenticate(session);
     const csrf = session && actor?.channel === 'web' ? csrfToken(session) : '';
     if (path === '/' && method === 'GET') {
@@ -771,12 +764,9 @@ export function createMarketingServer(app: MarketingApp, origin: string) {
         html(
           res,
           'Không gian làm việc',
-          itemList(
-            workspaces.map(
-              (workspace) => `<a href="${workspacePath(workspace.id)}">${e(workspace.name)}</a>`
-            ),
-            'Chưa có không gian làm việc.'
-          ),
+          workspaces.length
+            ? `<section><ul class="item-list">${workspaces.map((workspace) => `<li class="linked-row"><a class="list-link" href="${workspacePath(workspace.id)}"><span class="row-title">${e(workspace.name)}</span>${chevron}</a></li>`).join('')}</ul></section>`
+            : '<p class="muted">Chưa có không gian làm việc.</p>',
           csrf
         );
         return;
@@ -861,7 +851,7 @@ export function createMarketingServer(app: MarketingApp, origin: string) {
     else await workspacePage(ctx, workspaceRoute?.[2]);
   }
 
-  return createServer((req, res) => {
+  return (req: IncomingMessage, res: ServerResponse) => {
     void handle(req, res).catch((error: unknown) => {
       const status =
         error instanceof HttpError
@@ -907,5 +897,9 @@ export function createMarketingServer(app: MarketingApp, origin: string) {
         );
       }
     });
-  });
+  };
+}
+
+export function createMarketingServer(app: MarketingApp, origin: string) {
+  return createServer(createMarketingRequestHandler(app, origin));
 }

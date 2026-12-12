@@ -152,7 +152,7 @@ describe('Feature', () => {
 ## Project Structure
 
 ```
-src/
+packages/thrd/src/
 ├── client/          # API client implementation
 ├── server/          # MCP server implementation
 ├── types/           # Type definitions and schemas
@@ -167,10 +167,10 @@ Each directory should have:
 
 Maintainers will handle releases:
 
-1. Update version in package.json
+1. Update version in `packages/thrd/package.json`
 2. Update CHANGELOG.md
 3. Create a git tag
-4. From the repository root, verify with `npm publish --dry-run --access public`,
+4. From `packages/thrd`, verify with `npm publish --dry-run --access public`,
    then publish `@nampham1106/thrd` with `npm publish --access public`
 5. Create GitHub release
 

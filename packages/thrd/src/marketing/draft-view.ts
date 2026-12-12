@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { MarketingCampaign, MarketingDraft } from '../types/marketing.js';
+import { profileChoices } from './draft-page-data.js';
 import { escapeHtml, field, hidden, postForm } from './page.js';
 import type { MarketingProfile } from './profiles.js';
 import { formatScheduledPostText } from './scheduler.js';
@@ -27,24 +28,10 @@ export function renderDraftForm({
   if (!draft && !campaigns.length) return '<p>Tạo một chiến dịch trước khi soạn bài.</p>';
 
   const content = draft?.content;
-  const profile = draft?.profile;
-  const selectedProfile = profile ? `${profile.profileId}:${profile.profileVersion}` : '';
-  const profileOptions = profiles.map(({ profileId, version, content: { name } }) => {
-    const value = `${profileId}:${version}`;
-    return option(value, `${name} · Phiên bản ${version}`, selectedProfile === value);
-  });
-  if (
-    profile &&
-    !profiles.some(
-      (item) => item.profileId === profile.profileId && item.version === profile.profileVersion
-    )
-  ) {
-    const name =
-      profiles.find((item) => item.profileId === profile.profileId)?.content.name ?? 'Hồ sơ';
-    profileOptions.unshift(
-      option(selectedProfile, `${name} · Giữ phiên bản ${profile.profileVersion}`, true)
-    );
-  }
+  const { options, selected } = profileChoices(profiles, draft);
+  const profileOptions = options.map(({ value, label }) =>
+    option(value, label, value === selected)
+  );
 
   const campaignField = draft
     ? hidden('expectedRevision', draft.revision)
@@ -53,7 +40,7 @@ export function renderDraftForm({
     hidden('intent', draft ? 'edit' : 'create'),
     hidden('idempotencyKey', randomUUID()),
     campaignField,
-    `<label>Hồ sơ sản phẩm<select name="profile">${profile ? '' : option('', 'Chưa chọn hồ sơ')}${profileOptions.join('')}</select></label>`,
+    `<label>Hồ sơ sản phẩm<select name="profile">${profileOptions.join('')}</select></label>`,
     field('Mục tiêu', 'objective', 'text', content?.objective),
     `<label>Nội dung<textarea name="text" rows="6" required>${escapeHtml(content?.text ?? '')}</textarea></label>`,
     `<label>Tệp đính kèm<select name="mediaType">${option('', 'Không có')}${option('image', 'Ảnh', content?.media?.type === 'image')}${option('video', 'Video', content?.media?.type === 'video')}</select></label>`,
@@ -82,12 +69,34 @@ export function parseDraftForm(form: URLSearchParams) {
   };
 }
 
-export function renderDraftPreview(draft: MarketingDraft): string {
+const previewActions = [
+  'M20.8 8.7c0 4.3-8.8 9.3-8.8 9.3S3.2 13 3.2 8.7a4.5 4.5 0 0 1 8.8-1.2 4.5 4.5 0 0 1 8.8 1.2Z',
+  'M20 11a8 8 0 0 1-8 8 8 8 0 0 1-3.7-.9L4 19l.9-4.3A8 8 0 1 1 20 11Z',
+  'M4 8h14l-3-3m3 3-3 3M20 16H6l3 3m-3-3 3-3',
+  'm3 10 18-7-7 18-3.4-7.6L3 10Zm7.6 3.4L21 3',
+]
+  .map(
+    (path) =>
+      `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`
+  )
+  .join('');
+
+export function renderDraftPreview(draft: MarketingDraft, username: string): string {
   const { content } = draft;
   const media = content.media;
   const attachment =
     media && /^https?:\/\//i.test(media.url)
-      ? `<p><a href="${escapeHtml(media.url)}" rel="noreferrer noopener" target="_blank">${media.type === 'image' ? 'Xem ảnh đính kèm' : 'Xem video đính kèm'}</a></p>`
+      ? `<a class="attachment-link" href="${escapeHtml(media.url)}" rel="noreferrer noopener" target="_blank"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h7v7m0-7-9 9m7 0v7H4V6h7"/></svg>${media.type === 'image' ? 'Xem ảnh đính kèm' : 'Xem video đính kèm'}</a>`
       : '';
-  return `<p class="post-text">${escapeHtml(formatScheduledPostText(content))}</p>${attachment}`;
+  const initial = Array.from(username)[0]?.toUpperCase() ?? '';
+  return `<section class="preview-panel" aria-labelledby="preview-heading">
+    <header class="preview-heading"><h2 id="preview-heading">Xem trước · Phiên bản ${draft.revision}</h2><p class="muted">Hiển thị nội dung đã lưu.</p></header>
+    <article class="thread-preview" aria-label="Bài viết Threads xem trước">
+      <header class="thread-preview-label">Threads</header>
+      <div class="thread-post">
+        <span class="thread-avatar" aria-hidden="true">${escapeHtml(initial)}</span>
+        <div><strong>@${escapeHtml(username)}</strong><p class="post-text">${escapeHtml(formatScheduledPostText(content))}</p>${attachment}<div class="thread-actions" aria-hidden="true">${previewActions}</div></div>
+      </div>
+    </article>
+  </section>`;
 }
