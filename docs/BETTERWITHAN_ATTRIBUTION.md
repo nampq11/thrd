@@ -1,5 +1,20 @@
 # Đo lượt bắt đầu trò chuyện của Betterwithan
 
+## Pilot Betterwithan: đo trong Umami
+
+Pilot dùng Umami hiện có của Betterwithan để đo chuyển đổi theo từng bài.
+Dùng liên kết theo dõi do thrd tạo: `utm_campaign` là mã chiến dịch và
+`utm_content` là mã bài. Đối chiếu lượt đến trong báo cáo UTM và hai sự kiện
+`open-app`, `first_message_sent` theo thuộc tính `campaign-code`, `post-code`.
+Dùng thrd để xem lịch, trạng thái và kết quả xuất bản.
+
+Xem [bước 8 trong kịch bản nghiệm thu](MARKETING_PILOT.md#nghiệm-thu-tích-hợp)
+và [issue #12](https://github.com/nampq11/thrd/issues/12).
+Pilot không cần cấu hình collector, relay, token tích hợp, ID phiên riêng hay báo cáo
+chuyển đổi trong thrd. Phần dưới chỉ dùng khi triển khai riêng collector của thrd.
+
+## Collector của thrd (tùy chọn, ngoài pilot)
+
 Chủ workspace cấu hình hai origin `https://betterwithan.com` và
 `https://app.betterwithan.com` trong thrd. Dùng token tích hợp một lần hiển thị để
 cấu hình biến bí mật trên máy chủ Betterwithan. Betterwithan gửi JSON tới
@@ -14,7 +29,7 @@ Chọn link thuộc origin landing đã cấu hình trong bản nháp. Link do t
 Fixture ghi lại URL của hai origin, phiên mẫu và payload tương ứng.
 [Fixture v1](fixtures/betterwithan-attribution-v1.json)
 
-## Phần cần triển khai trong Betterwithan
+### Tích hợp Betterwithan với collector
 
 1. Ở `apps/web`, đọc mã từ URL đủ bốn tham số UTM và tạo UUID v4 ngẫu nhiên dành
    riêng cho phiên landing. Giữ UUID trong phiên để tải lại, chuyển `vi`/`en` và
@@ -42,7 +57,7 @@ mọi trường ngoài hợp đồng.
 Mỗi sự kiện chỉ tính một lần cho mỗi phiên. Phiên chỉ thuộc một bài trong
 workspace. Sự kiện app có thể đến trước sự kiện landing, ví dụ khi relay retry.
 
-## Đọc báo cáo
+### Đọc báo cáo của collector
 
 Số lần đến landing là mẫu số. Lượt mở app và lượt gửi tin đầu là số phiên đã đến
 landing có sự kiện tương ứng. Tỷ lệ là lượt gửi tin đầu trên 100 phiên đến. Khi
