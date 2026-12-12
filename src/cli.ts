@@ -127,17 +127,17 @@ function parseInput(operation: Operation, args: string[]) {
 
 async function runMarketingCli(args: string[], client: MarketingClient): Promise<string> {
   const [name, ...flags] = args;
+  const operation = marketingOperations.find((entry) => entry.name === name);
   if (!name || wantsHelp(args)) {
-    const operation = marketingOperations.find((entry) => entry.name === name);
+    const inputFlags = "[--input '<JSON object>'] [--json]";
     if (operation) {
-      return `Usage: thrd marketing ${operation.name} --input '<JSON object>' [--json]\n\n${operation.tool.description}\n${JSON.stringify(operation.tool.inputSchema, null, 2)}`;
+      return `Usage: thrd marketing ${operation.name} ${inputFlags}\n\n${operation.tool.description}\n${JSON.stringify(operation.tool.inputSchema, null, 2)}`;
     }
     const commands = marketingOperations
       .map((entry) => `  ${entry.name.padEnd(24)} ${entry.tool.description}`)
       .join('\n');
-    return `Usage: thrd marketing <operation> --input '<JSON object>' [--json]\n       thrd marketing mcp\n       thrd marketing serve\n       thrd marketing worker [--once]\n\n${commands}\n\nConfigure THRD_MARKETING_URL and THRD_MARKETING_TOKEN for this workspace.`;
+    return `Usage: thrd marketing <operation> ${inputFlags}\n       thrd marketing mcp\n       thrd marketing serve\n       thrd marketing worker [--once]\n\n${commands}\n\nSet THRD_MARKETING_URL and THRD_MARKETING_TOKEN. The assistant token selects the workspace and Threads account.`;
   }
-  const operation = marketingOperations.find((entry) => entry.name === name);
   if (!operation) throw new UsageError('Unknown marketing operation.');
 
   let input: string | undefined;
@@ -153,10 +153,9 @@ async function runMarketingCli(args: string[], client: MarketingClient): Promise
       throw new UsageError('Unexpected or repeated argument.');
     }
   }
-  if (input === undefined) throw new UsageError('--input needs a JSON object.');
   let parsed: unknown;
   try {
-    parsed = JSON.parse(input);
+    parsed = JSON.parse(input ?? '{}');
   } catch {
     throw new UsageError('--input needs valid JSON.');
   }

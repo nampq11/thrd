@@ -152,9 +152,11 @@ it('discovers scoped draft, profile, schedule and report tools without a local T
       content: { type: 'object', required: ['objective', 'text'] },
       profile: { type: 'object', required: ['profileId', 'profileVersion'] },
     },
-    required: expect.arrayContaining(['workspaceId', 'accountId', 'idempotencyKey']),
+    required: expect.arrayContaining(['campaignId', 'idempotencyKey', 'content']),
     additionalProperties: false,
   });
+  expect(createTool?.inputSchema.required).not.toContain('workspaceId');
+  expect(createTool?.inputSchema.required).not.toContain('accountId');
 });
 
 it('returns the same input error without sending an invalid request', async () => {

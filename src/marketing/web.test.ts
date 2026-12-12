@@ -112,7 +112,15 @@ it.each(['CLI', 'MCP'] as const)(
       const [, base, workspaceId] = workspace;
       expect((await web(`${base}/connect`, { csrf }, 'https://another.example')).status).toBe(403);
       const connection = await web(`${base}/connect`, { csrf });
-      const state = new URL(connection.headers.get('location')!).searchParams.get('state');
+      expect(connection.status).toBe(200);
+      const authorizationLink = /href="([^"]+)" rel="noreferrer">Tiếp tục đến Threads<\/a>/.exec(
+        await connection.text()
+      );
+      if (!authorizationLink) throw new Error('Missing Threads authorization link');
+      const authorizationUrl = new URL(authorizationLink[1].replaceAll('&amp;', '&'));
+      expect(authorizationUrl.origin).toBe('https://threads.example');
+      const state = authorizationUrl.searchParams.get('state');
+      expect(state).toBeTruthy();
       expect((await web(`/oauth/threads/callback?state=${state}&code=test`)).status).toBe(303);
       const workspacePage = await (await web(base)).text();
       expect(workspacePage).toContain('@an_pilot');
@@ -131,12 +139,10 @@ it.each(['CLI', 'MCP'] as const)(
       const workerToken = await createAgent('Worker thử', ['post.publish']);
       expect((await web(base, { csrf, name: 'Betterwithan' })).status).toBe(303);
       const env = { ...process.env, THRD_MARKETING_URL: origin, THRD_MARKETING_TOKEN: agentToken };
-      const cli = async (operation: string, input: object) => {
-        const { stdout } = await execFile(
-          process.execPath,
-          [...launchArgs, 'marketing', operation, '--input', JSON.stringify(input), '--json'],
-          { env, timeout: 7000 }
-        );
+      const cli = async (operation: string, input?: object) => {
+        const args = [...launchArgs, 'marketing', operation, '--json'];
+        if (input) args.push('--input', JSON.stringify(input));
+        const { stdout } = await execFile(process.execPath, args, { env, timeout: 7000 });
         return JSON.parse(stdout);
       };
       transport = new StdioClientTransport({
@@ -150,7 +156,9 @@ it.each(['CLI', 'MCP'] as const)(
         const result = await mcp.callTool({ name: `marketing_${name}`, arguments: args });
         return result.structuredContent;
       };
-      const status = await cli('workspace.status', scope);
+      const status = await cli('workspace.status');
+      expect(status).toMatchObject({ ok: true, account: { ...scope, username: 'an_pilot' } });
+      expect(await call('workspace_status', {})).toEqual(status);
       const campaignId = status.campaigns[0].campaignId;
       const otherWorkspace = await app.accounts.setupWorkspace(setupToken, {
         name: 'Other pilot',
@@ -160,8 +168,8 @@ it.each(['CLI', 'MCP'] as const)(
       const foreignScope = { ...scope, workspaceId: otherWorkspace.workspace.id };
       expect(await cli('draft.list', foreignScope)).toMatchObject(denied);
       expect(await call('draft_list', foreignScope)).toMatchObject(denied);
+      expect(await call('draft_list', { accountId: 'another-account' })).toMatchObject(denied);
       const input = (n: number) => ({
-        ...scope,
         campaignId,
         idempotencyKey: `pilot-${n}`,
         content: { objective: `Bài ${n}`, text: `Mở đầu ${n}` },
@@ -396,7 +404,7 @@ it.each(['CLI', 'MCP'] as const)(
           })
         ).status
       ).toBe(303);
-      expect(await call('draft_list', scope)).toMatchObject({
+      expect(await call('draft_list', {})).toMatchObject({
         ok: false,
         error: { code: 'UNAUTHENTICATED' },
       });
