@@ -17,6 +17,16 @@ import {
 
 const id = MarketingWorkspaceSchema.shape.id;
 const accountScope = MarketingAccountSchema.pick({ workspaceId: true, accountId: true }).shape;
+export const MarketingOperationScopeSchema = z
+  .object({
+    workspaceId: accountScope.workspaceId
+      .optional()
+      .describe('Defaults to the workspace bound to the assistant token'),
+    accountId: accountScope.accountId
+      .optional()
+      .describe('Defaults to the Threads account bound to the assistant token'),
+  })
+  .passthrough();
 
 export const MarketingReplySchema = z.object({
   operation: z.literal('post.reply'),
@@ -52,7 +62,8 @@ type MarketingOperationName = z.infer<typeof MarketingOperationSchema>['operatio
 
 const descriptions: Record<Exclude<MarketingOperationName, 'post.publish'>, string> = {
   ...inboxOperationDescriptions,
-  'workspace.status': 'Check the connected Threads account and your workspace permissions',
+  'workspace.status':
+    'Check the Threads account bound to your token and your workspace permissions',
   'profile.read': 'Read a confirmed brand profile, optionally at a specific version',
   'profile.list': 'List the current confirmed brand profiles in a marketing workspace',
   'draft.create':
@@ -72,14 +83,14 @@ const descriptions: Record<Exclude<MarketingOperationName, 'post.publish'>, stri
   'post.reply': 'Publish a reply from a connected account with explicit reply permission',
 };
 
-function toolArguments(request: z.AnyZodObject) {
-  return request.omit({ operation: true }).strict();
-}
-
 export const marketingOperations = MarketingOperationSchema.options.flatMap((requestSchema) => {
-  const name = requestSchema.shape.operation.value;
+  const { operation, ...fields } = requestSchema.shape;
+  const name = operation.value;
   if (name === 'post.publish') return [];
-  const schema = toolArguments(requestSchema);
+  const { workspaceId, accountId } = MarketingOperationScopeSchema.shape;
+  const schema = z
+    .object({ ...fields, workspaceId, ...('accountId' in fields ? { accountId } : {}) })
+    .strict();
   const converted = zodToJsonSchema(schema, { $refStrategy: 'none' });
   if (!('type' in converted) || converted.type !== 'object') {
     throw new Error(`Expected an object input schema for ${name}`);

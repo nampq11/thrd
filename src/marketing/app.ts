@@ -6,7 +6,7 @@ import {
   type MarketingActor,
   type MarketingThreadsOAuth,
 } from './accounts.js';
-import { MarketingOperationSchema } from './adapter.js';
+import { MarketingOperationSchema, MarketingOperationScopeSchema } from './adapter.js';
 import { AttributionService } from './attribution.js';
 import { draftFailure, draftSection, type DraftScope } from './draft-store.js';
 import { DraftService } from './drafts.js';
@@ -88,7 +88,19 @@ export function createMarketingApp(options: MarketingOptions) {
   });
 
   async function execute(actor: MarketingActor, data: unknown) {
-    const parsed = MarketingOperationSchema.safeParse(data);
+    const input = MarketingOperationScopeSchema.safeParse(data);
+    if (!input.success) return draftFailure('INVALID_INPUT', 'Tham số thao tác không hợp lệ.');
+    const tokenScope = await accounts.agentScope(actor);
+    const { workspaceId: requestedWorkspaceId, accountId: requestedAccountId } = input.data;
+    // Check account overrides even on workspace-only operations, whose schemas strip accountId.
+    if (
+      tokenScope &&
+      ((requestedWorkspaceId !== undefined && requestedWorkspaceId !== tokenScope.workspaceId) ||
+        (requestedAccountId !== undefined && requestedAccountId !== tokenScope.accountId))
+    ) {
+      return draftFailure('FORBIDDEN', 'Khóa trợ lý không có quyền truy cập phạm vi này.');
+    }
+    const parsed = MarketingOperationSchema.safeParse({ ...tokenScope, ...input.data });
     if (!parsed.success) return draftFailure('INVALID_INPUT', 'Tham số thao tác không hợp lệ.');
     const request = parsed.data;
     const { workspaceId, operation } = request;

@@ -31,8 +31,10 @@ cập của tiến trình vận hành vì thư mục có thông tin kết nối 
 đọc, tạo và sửa bản nháp. Chủ workspace có thể cấp thêm quyền hoặc thu hồi khóa.
 Cấu hình `THRD_MARKETING_URL` và `THRD_MARKETING_TOKEN` khi chạy
 `thrd marketing mcp` qua stdio hoặc `thrd marketing <operation> --input '<JSON object>' --json`.
-Dùng `workspace.status` hoặc `marketing_workspace_status` để kiểm tra quyền và
-lấy ID chiến dịch. [English examples for the Threads skill, CLI, and MCP](../skills/threads/references/usage.md)
+Khóa tự chọn workspace và tài khoản Threads. Chạy `thrd marketing workspace.status --json`
+hoặc gọi `marketing_workspace_status` không cần tham số để kiểm tra quyền và lấy ID chiến dịch.
+Nếu gửi `workspaceId` hoặc `accountId` tường minh, ID phải đúng với phạm vi của khóa.
+[English examples for the Threads skill, CLI, and MCP](../skills/threads/references/usage.md)
 
 Mỗi kết quả có bản nháp kèm `editUrl` của trang bản nháp trên web; `draft.list`
 kèm `editUrls` theo ID bản nháp. Gửi liên kết đó cho người dùng khi cần họ xem
@@ -50,7 +52,7 @@ từ chối rõ ràng.
 
 Để cho trợ lý gửi phản hồi, cấp quyền **Trả lời bài viết** cho đúng tài khoản.
 Gọi `marketing_post_reply` qua MCP hoặc `thrd marketing post.reply` qua CLI
-với `workspaceId`, `accountId`, `threadId` dạng số, `text` và `idempotencyKey`.
+với `threadId` dạng số, `text` và `idempotencyKey`.
 Nếu ứng dụng Meta cần thêm quyền quản lý phản hồi, đặt
 `THRD_MARKETING_REPLY_SCOPES=true` và kết nối lại tài khoản để xin quyền tương ứng.
 Khi chưa rõ một lượt gửi đã thành công, kiểm tra Threads trước khi gửi lại bằng

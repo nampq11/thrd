@@ -71,7 +71,8 @@ function sendJson(res: ServerResponse, data: { ok: boolean; error?: { code: stri
 }
 
 function html(res: ServerResponse, title: string, body: string, csrf?: string): void {
-  respond(res, 200, 'text/html', page(title, body, csrf));
+  // no-referrer nulls Origin on browser form posts, which formBody rejects.
+  respond(res, 200, 'text/html', page(title, body, csrf), 'same-origin');
 }
 
 const draftLabels = {
@@ -164,10 +165,13 @@ async function workspacePage(ctx: WebContext, route: string | undefined): Promis
   const accounts = await app.accounts.listAccounts(actor, workspaceId);
   if (route === 'connect') {
     if (!form) throw new HttpError(405, 'Hãy bắt đầu kết nối từ trang không gian làm việc.');
-    redirect(
-      res,
-      await app.accounts.beginConnection(actor, workspaceId, form.get('accountId') || undefined)
+    const url = await app.accounts.beginConnection(
+      actor,
+      workspaceId,
+      form.get('accountId') || undefined
     );
+    // A link can leave the site without relaxing CSP for form submissions.
+    html(res, 'Kết nối Threads', `<p>${safeLink(url, 'Tiếp tục đến Threads')}</p>`, csrf);
     return;
   }
   if (route === 'profiles') {
@@ -250,13 +254,18 @@ async function workspacePage(ctx: WebContext, route: string | undefined): Promis
             form.get('name') ?? '',
             readPermissions(form)
           );
-          const checkInput = JSON.stringify({ workspaceId, accountId });
           html(
             res,
             'Kết nối trợ lý',
-            `<p>Lưu khóa này. Trang chỉ hiển thị khóa một lần.</p><pre>${e(agent.credential)}</pre><h2>MCP</h2><p>Chạy <code>thrd marketing mcp</code>. Sau khi kết nối, gọi <code>marketing_workspace_status</code> với tham số dưới đây để kiểm tra tài khoản, quyền và ID chiến dịch.</p><pre>${e(checkInput)}</pre><h2>Agent Skill + CLI</h2><p>Cài skill Threads, rồi dùng cùng biến môi trường để kiểm tra quyền.</p><pre>export THRD_MARKETING_URL=${e(origin)}
-export THRD_MARKETING_TOKEN=${e(agent.credential)}
-thrd marketing workspace.status --input '${e(checkInput)}' --json</pre><p><a href="${action}">Quản lý trợ lý</a></p>`,
+            `<p>Lưu khóa này. Trang chỉ hiển thị khóa một lần.</p>
+             <pre>${e(agent.credential)}</pre>
+             <p>Đặt <code>THRD_MARKETING_URL</code> thành <code>${e(origin)}</code> và <code>THRD_MARKETING_TOKEN</code> bằng khóa trên. Khóa tự chọn workspace và tài khoản Threads đã cấp quyền.</p>
+             <h2>MCP</h2>
+             <p>Chạy <code>thrd marketing mcp</code> rồi gọi <code>marketing_workspace_status</code> không cần tham số.</p>
+             <h2>Agent Skill + CLI</h2>
+             <p>Dùng cùng biến môi trường để kiểm tra tài khoản và quyền:</p>
+             <pre>thrd marketing workspace.status --json</pre>
+             <p><a href="${action}">Quản lý trợ lý</a></p>`,
             csrf
           );
           return;

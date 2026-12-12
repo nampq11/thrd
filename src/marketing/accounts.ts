@@ -270,6 +270,15 @@ export class MarketingAccounts {
     });
   }
 
+  async agentScope(
+    actor: MarketingActor
+  ): Promise<{ workspaceId: string; accountId: string } | null> {
+    return this.read((state) => {
+      const agent = activeAgent(state, actor);
+      return agent ? { workspaceId: agent.workspaceId, accountId: agent.accountId } : null;
+    });
+  }
+
   async isPublisher(actor: MarketingActor): Promise<boolean> {
     return this.read(
       (state) => activeAgent(state, actor)?.permissions.includes('post.publish') ?? false

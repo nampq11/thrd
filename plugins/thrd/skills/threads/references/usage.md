@@ -6,20 +6,20 @@ For CLI calls, pass `--json`, check the exit status, and parse stdout only on su
 
 ## Marketing workspace
 
-Open the workspace's assistant connection page to get the service URL, workspace ID, account ID, and assistant token. Set `THRD_MARKETING_TOKEN` in the CLI or MCP server environment and set `THRD_MARKETING_URL` to the origin shown on the page. Start the workspace MCP server with `thrd marketing mcp`. Keep the token out of chat, shared configuration files, and draft content.
+Open the workspace's assistant connection page to get the service URL and assistant token. Set `THRD_MARKETING_TOKEN` in the CLI or MCP server environment and set `THRD_MARKETING_URL` to the origin shown on the page. The token selects the workspace and Threads account. Start the workspace MCP server with `thrd marketing mcp`. Keep the token out of chat, shared configuration files, and draft content.
 
-1. Check the account and its permissions before acting. Replace the example IDs with values from the user's workspace.
+1. Check the account and its permissions before acting. Use campaign and profile IDs from the workspace for draft creation.
 
    ```sh
-   thrd marketing workspace.status --input '{"workspaceId":"ws_betterwithan","accountId":"acct_betterwithan"}' --json
+   thrd marketing workspace.status --json
    ```
 
-   In MCP, use `marketing_workspace_status` with the same JSON arguments. The default token can read, create, and edit drafts. Approval, scheduling, and reporting require separate permissions.
+   In MCP, call `marketing_workspace_status` with no arguments. The default token can read, create, and edit drafts. Approval, scheduling, and reporting require separate permissions.
 
 2. Read confirmed profiles with `marketing profile.list` or `marketing_profile_list`. Select the campaign and profile for the request, then create a draft with a unique key for each post.
 
    ```sh
-   thrd marketing draft.create --input '{"workspaceId":"ws_betterwithan","accountId":"acct_betterwithan","campaignId":"cmp_launch","idempotencyKey":"create_intro_01","profile":{"profileId":"profile_an","profileVersion":1},"content":{"objective":"Invite readers to start a conversation","text":"What has been on your mind today?","callToAction":"Chat with An"}}' --json
+   thrd marketing draft.create --input '{"campaignId":"cmp_launch","idempotencyKey":"create_intro_01","profile":{"profileId":"profile_an","profileVersion":1},"content":{"objective":"Invite readers to start a conversation","text":"What has been on your mind today?","callToAction":"Chat with An"}}' --json
    ```
 
    In MCP, use `marketing_draft_create` with the same JSON arguments. Keep the returned `draftId`, `revision`, and `editUrl`. Share `editUrl` when the user needs to review or edit the draft on the web. The `draft.list` result provides `editUrls` keyed by `draftId`. Reuse the same `idempotencyKey` when retrying an identical request. Use a new key for a different post.
@@ -29,7 +29,7 @@ Open the workspace's assistant connection page to get the service URL, workspace
 4. Read reports with `marketing report.read` or `marketing_report_read`. Add `campaignId` to filter for one campaign. Each post's `publication` records the scheduled time, publication time, and any error. The `publishing` summary counts posts published within five minutes of their scheduled time out of all posts that were due. Check `ok` in marketing command responses. On `REVISION_CONFLICT`, read the draft again and confirm the new revision before attempting another change. On `FORBIDDEN`, recheck the workspace permissions.
 
 5. List writing experiments with `marketing experiment.report` or
-   `marketing_experiment_report` using `workspaceId` and `accountId`. Add
+   `marketing_experiment_report`. Add
    `experimentId` to read that experiment's weekly report. Include the measurement
    window, denominator, missing data, and sample size caveats when summarizing.
 
@@ -65,8 +65,8 @@ You need the `post.reply` permission on the connected account. Pass the numeric 
 of the target post as `threadId`. Reuse the same payload and key when retrying
 through the CLI or MCP.
 
-Use `marketing inbox.list` or `marketing_inbox_list` with `workspaceId` and
-`accountId` to see synced replies. If an item needs review, open it in the web
+Use `marketing inbox.list` or `marketing_inbox_list` to see synced replies.
+If an item needs review, open it in the web
 workspace using the owner's account.
 
 `marketing inbox.reply` (`marketing_inbox_reply`) sends the first reply to an
@@ -74,7 +74,7 @@ inbox item. If the item already has a reply, the operation returns
 `INVALID_STATE`. Use `post.reply` with a new `idempotencyKey` for a follow-up.
 
 ```sh
-thrd marketing post.reply --input '{"workspaceId":"workspace-id","accountId":"account-id","threadId":"123456","text":"Thank you!","idempotencyKey":"reply-1"}' --json
+thrd marketing post.reply --input '{"threadId":"123456","text":"Thank you!","idempotencyKey":"reply-1"}' --json
 ```
 
 In MCP, use `marketing_post_reply` with the same arguments. If thrd reports an

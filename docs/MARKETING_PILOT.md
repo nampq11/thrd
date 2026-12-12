@@ -15,9 +15,9 @@ Meta trên tài khoản Threads thử và quyền xem Umami của Betterwithan �
 2. Chạy kịch bản một lần từ MCP rồi lặp lại từ Agent Skill + CLI với workspace
    hoặc chiến dịch thử riêng. Đặt `THRD_MARKETING_URL` và `THRD_MARKETING_TOKEN`
    cho từng lần. Với MCP, khởi chạy `thrd marketing mcp` và gọi
-   `marketing_workspace_status`. Với CLI, dùng `thrd marketing workspace.status
---input '<JSON object>' --json` với `workspaceId` và `accountId` thực tế. Kiểm
-   tra đúng tài khoản và quyền đọc, tạo và sửa nháp.
+   `marketing_workspace_status` không cần tham số. Với CLI, dùng
+   `thrd marketing workspace.status --json`. Kiểm tra đúng tài khoản và quyền
+   đọc, tạo và sửa nháp.
 3. Tạo ba nháp bằng `marketing_draft_create` hoặc
    `thrd marketing draft.create --input '<JSON object>' --json`. Dùng ba khóa
    idempotency khác nhau. Gửi lại yêu cầu thứ nhất với cùng khóa và nội dung.

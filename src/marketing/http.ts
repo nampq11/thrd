@@ -10,13 +10,19 @@ export class HttpError extends Error {
   }
 }
 
-export function respond(res: ServerResponse, status: number, type: string, body: string): void {
+export function respond(
+  res: ServerResponse,
+  status: number,
+  type: string,
+  body: string,
+  referrerPolicy: 'no-referrer' | 'same-origin' = 'no-referrer'
+): void {
   res.writeHead(status, {
     'Content-Type': `${type}; charset=utf-8`,
     'Cache-Control': 'no-store',
     'Content-Security-Policy':
       "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
-    'Referrer-Policy': 'no-referrer',
+    'Referrer-Policy': referrerPolicy,
     'X-Content-Type-Options': 'nosniff',
   });
   res.end(body);
