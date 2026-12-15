@@ -14,6 +14,7 @@ import {
   inboxOperations,
   replyText,
 } from './inbox-contract.js';
+import { resolveMarketingSettings } from './settings.js';
 
 const id = MarketingWorkspaceSchema.shape.id;
 const accountScope = MarketingAccountSchema.pick({ workspaceId: true, accountId: true }).shape;
@@ -115,12 +116,14 @@ const responseSchema = z.discriminatedUnion('ok', [
     .passthrough(),
 ]);
 
-function endpoint(value: string | undefined): URL {
+function endpoint(value: string): URL {
   let base: URL;
   try {
-    base = new URL(value ?? '');
+    base = new URL(value);
   } catch {
-    throw new Error('Set THRD_MARKETING_URL to the marketing workspace server origin.');
+    throw new Error(
+      'Set THRD_MARKETING_URL or marketing.url to the marketing workspace server origin.'
+    );
   }
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname);
   if (
@@ -131,7 +134,9 @@ function endpoint(value: string | undefined): URL {
     base.search ||
     base.hash
   ) {
-    throw new Error('THRD_MARKETING_URL must be an HTTPS origin or a local HTTP origin.');
+    throw new Error(
+      'THRD_MARKETING_URL or marketing.url must be an HTTPS origin or a local HTTP origin.'
+    );
   }
   return new URL('/api/marketing/operations', base);
 }
@@ -152,9 +157,13 @@ export class MarketingClient {
         },
       };
     }
-    const token = this.env.THRD_MARKETING_TOKEN?.trim();
-    if (!token) throw new Error('Set THRD_MARKETING_TOKEN to your workspace assistant token.');
-    const target = endpoint(this.env.THRD_MARKETING_URL);
+    const { url, token } = await resolveMarketingSettings(this.env);
+    const target = endpoint(url);
+    if (!/^[!-~]+$/.test(token)) {
+      throw new Error(
+        'THRD_MARKETING_TOKEN or marketing.token must be a single printable ASCII token.'
+      );
+    }
     try {
       const response = await fetch(target, {
         method: 'POST',
