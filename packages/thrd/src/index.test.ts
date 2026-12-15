@@ -1,5 +1,6 @@
 import { execFile as execFileCallback } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -40,7 +41,7 @@ function run(...args: string[]) {
 async function writeSettings(contents: string, base = home) {
   const directory = join(base, '.thrd');
   await mkdir(directory, { recursive: true });
-  await writeFile(join(directory, 'settings.json'), contents);
+  await writeFile(join(directory, 'settings.json'), contents, { mode: 0o600 });
 }
 
 async function saveOAuthToken(path: string, appId: string, userId = '123'): Promise<Date> {
@@ -240,7 +241,7 @@ describe('thrd executable', () => {
     });
   });
 
-  it('starts marketing MCP without a local Threads session', async () => {
+  async function withMarketingMcp(check: (client: Client) => Promise<void>) {
     const mcp = new Client({ name: 'marketing-integration-test', version: '1.0.0' });
     const transport = new StdioClientTransport({
       command: process.execPath,
@@ -249,12 +250,123 @@ describe('thrd executable', () => {
       cwd: workspace,
       stderr: 'pipe',
     });
+    let stderr = '';
+    transport.stderr?.on('data', (chunk) => (stderr += chunk));
     try {
       await mcp.connect(transport, { timeout: 3000 });
-      const { tools } = await mcp.listTools();
-      expect(tools.map((tool) => tool.name)).toContain('marketing_workspace_status');
+      await check(mcp);
     } finally {
       await transport.close();
+      expect(stderr).not.toContain('do-not-print');
     }
+  }
+
+  it('starts marketing MCP without a local Threads session', async () => {
+    await withMarketingMcp(async (mcp) => {
+      const { tools } = await mcp.listTools();
+      expect(tools.map((tool) => tool.name)).toContain('marketing_workspace_status');
+    });
+  });
+
+  describe('marketing workspace settings', () => {
+    const token = 'do-not-print-file-token';
+    const statusTool = { name: 'marketing_workspace_status', arguments: {} };
+    const requests: (string | undefined)[] = [];
+    let server: ReturnType<typeof createServer>;
+    let url: string;
+
+    beforeEach(async () => {
+      requests.length = 0;
+      server = createServer((request, response) => {
+        requests.push(request.headers.authorization);
+        response.end(JSON.stringify({ ok: true }));
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Missing test port');
+      url = `http://127.0.0.1:${address.port}`;
+    });
+
+    afterEach(async () => {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    });
+
+    it.each(['settings', 'env over settings', 'env over invalid JSON'])(
+      'uses %s for CLI and MCP',
+      async (source) => {
+        await writeSettings(
+          source === 'env over invalid JSON'
+            ? '{"marketing": "do-not-print-invalid'
+            : JSON.stringify({
+                appId: 'app',
+                appSecret: 'do-not-print-oauth',
+                marketing: { url: source === 'settings' ? url : 'http://127.0.0.1:1', token },
+              })
+        );
+        if (source !== 'settings') {
+          env.THRD_MARKETING_URL = url;
+          env.THRD_MARKETING_TOKEN = 'do-not-print-env-token';
+        }
+        const { stdout, stderr } = await run('marketing', 'workspace.status', '--json');
+        expect(stderr).toBe('');
+        expect(JSON.parse(stdout)).toEqual({ ok: true });
+        await withMarketingMcp(async (mcp) => {
+          const result = await mcp.callTool(statusTool);
+          expect(result.structuredContent).toEqual({ ok: true });
+          expect(JSON.stringify(result)).not.toContain('do-not-print');
+        });
+        expect(requests).toEqual(Array(2).fill(`Bearer ${env.THRD_MARKETING_TOKEN ?? token}`));
+      }
+    );
+
+    async function expectConfigError(message: RegExp) {
+      const cli = run('marketing', 'workspace.status', '--json');
+      await expect(cli).rejects.toMatchObject({
+        code: 1,
+        stdout: '',
+        stderr: expect.stringMatching(message),
+      });
+      await expect(cli).rejects.toMatchObject({
+        stderr: expect.not.stringContaining('do-not-print'),
+      });
+      await withMarketingMcp(async (mcp) => {
+        const call = mcp.callTool(statusTool);
+        await expect(call).rejects.toThrow(message);
+        await expect(call).rejects.not.toThrow(/do-not-print/);
+      });
+      expect(requests).toEqual([]);
+    }
+
+    it.each(['URL', 'TOKEN'])('never pairs an env %s with a saved credential', async (field) => {
+      await writeSettings(JSON.stringify({ marketing: { url, token } }));
+      env[`THRD_MARKETING_${field}`] = field === 'URL' ? url : 'do-not-print-env-token';
+      await expectConfigError(/THRD_MARKETING_URL.*THRD_MARKETING_TOKEN/);
+    });
+
+    it.each([
+      ['missing file', undefined, /THRD_MARKETING_TOKEN/],
+      ['malformed JSON', '{"marketing":"do-not-print-invalid', /Invalid JSON/],
+    ] as const)('reports %s without printing secrets', async (_, file, message) => {
+      if (file !== undefined) await writeSettings(file);
+      await expectConfigError(message);
+    });
+
+    it('rejects a non-string token without printing it', async () => {
+      await writeSettings(JSON.stringify({ marketing: { url, token: [token] } }));
+      await expectConfigError(/marketing\.token/);
+    });
+
+    it('rejects a saved URL with a path without forwarding its token', async () => {
+      await writeSettings(
+        JSON.stringify({ marketing: { url: `${url}/do-not-print-path`, token } })
+      );
+      await expectConfigError(/marketing\.url/);
+    });
+
+    it.skipIf(process.platform === 'win32')('rejects group-readable credentials', async () => {
+      await writeSettings(JSON.stringify({ marketing: { url, token } }));
+      await chmod(join(home, '.thrd', 'settings.json'), 0o640);
+      await expectConfigError(/chmod 600/);
+    });
   });
 });

@@ -105,6 +105,18 @@ function readPermissions(form: URLSearchParams): MarketingPermission[] {
   return form.getAll('permission').map((value) => MarketingAccountPermissionSchema.parse(value));
 }
 
+function assistantSettings(origin: string): string {
+  return `<p>Để dùng lại khóa khi mở phiên mới, thêm mục <code>marketing</code> vào <code>~/.thrd/settings.json</code> trên máy chạy CLI hoặc MCP. Giữ nguyên các mục khác và thay <code>YOUR_ASSISTANT_TOKEN</code> bằng khóa trợ lý.</p>
+    <pre>{
+  "marketing": {
+    "url": "${e(origin)}",
+    "token": "YOUR_ASSISTANT_TOKEN"
+  }
+}</pre>
+    <p>Giới hạn quyền truy cập tệp cho riêng bạn (<code>chmod 600 ~/.thrd/settings.json</code> trên Linux và macOS). Không đưa tệp vào Git.</p>
+    <p>Hoặc đặt <code>THRD_MARKETING_URL</code> thành <code>${e(origin)}</code> và <code>THRD_MARKETING_TOKEN</code> bằng khóa trợ lý. Hai biến này được ưu tiên hơn tệp. Nếu chỉ đặt một biến, thrd sẽ báo lỗi.</p>`;
+}
+
 function itemList(items: string[], fallback: string): string {
   return items.length
     ? `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>`
@@ -229,11 +241,13 @@ async function workspacePage(ctx: WebContext, route: string | undefined): Promis
             'Kết nối trợ lý',
             `<p>Lưu khóa này. Trang chỉ hiển thị khóa một lần.</p>
              <pre>${e(agent.credential)}</pre>
-             <p>Đặt <code>THRD_MARKETING_URL</code> thành <code>${e(origin)}</code> và <code>THRD_MARKETING_TOKEN</code> bằng khóa trên. Khóa tự chọn workspace và tài khoản Threads đã cấp quyền.</p>
+             <p>Khóa tự chọn workspace và tài khoản Threads đã cấp quyền.</p>
+             <h2>Cấu hình CLI và MCP</h2>
+             ${assistantSettings(origin)}
              <h2>MCP</h2>
              <p>Chạy <code>thrd marketing mcp</code> rồi gọi <code>marketing_workspace_status</code> không cần tham số.</p>
              <h2>Agent Skill + CLI</h2>
-             <p>Dùng cùng biến môi trường để kiểm tra tài khoản và quyền:</p>
+             <p>Kiểm tra tài khoản và quyền:</p>
              <pre>thrd marketing workspace.status --json</pre>
              <p><a href="${action}">Quản lý trợ lý</a></p>`,
             csrf
@@ -271,7 +285,9 @@ async function workspacePage(ctx: WebContext, route: string | undefined): Promis
     html(
       res,
       'Kết nối trợ lý',
-      `<nav><a href="${base}">${e(workspace.name)}</a></nav><p>Chọn MCP hoặc cài skill Threads và dùng CLI. Hai cách dùng cùng khóa, không gian làm việc và quyền trên tài khoản đã chọn.</p>${newAgent}${agents.map((agent) => `<article><h2>${e(agent.name)}</h2><p>@${e(accounts.find((account) => account.accountId === agent.accountId)?.username ?? '')}</p>${postForm(action, csrf, `${hidden('agentId', agent.actorId)}${permissionFields(agent.permissions)}<button name="intent" value="grants">Lưu quyền</button><button class="secondary" name="intent" value="revoke">Thu hồi khóa</button>`)}</article>`).join('')}`,
+      `<nav><a href="${base}">${e(workspace.name)}</a></nav><p>Chọn MCP hoặc cài skill Threads và dùng CLI. Hai cách dùng cùng khóa, không gian làm việc và quyền trên tài khoản đã chọn.</p>
+       <details><summary>Cấu hình CLI và MCP với khóa đã có</summary>${assistantSettings(origin)}</details>
+       ${newAgent}${agents.map((agent) => `<article><h2>${e(agent.name)}</h2><p>@${e(accounts.find((account) => account.accountId === agent.accountId)?.username ?? '')}</p>${postForm(action, csrf, `${hidden('agentId', agent.actorId)}${permissionFields(agent.permissions)}<button name="intent" value="grants">Lưu quyền</button><button class="secondary" name="intent" value="revoke">Thu hồi khóa</button>`)}</article>`).join('')}`,
       csrf
     );
     return;

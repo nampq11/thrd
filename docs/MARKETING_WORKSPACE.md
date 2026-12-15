@@ -45,8 +45,27 @@ nhật bản xem trước trước khi duyệt.
 
 Ở trang **Kết nối trợ lý**, chọn một tài khoản và tạo khóa. Quyền mặc định là
 đọc, tạo và sửa bản nháp. Chủ workspace có thể cấp thêm quyền hoặc thu hồi khóa.
-Cấu hình `THRD_MARKETING_URL` và `THRD_MARKETING_TOKEN` khi chạy
-`thrd marketing mcp` qua stdio hoặc `thrd marketing <operation> --input '<JSON object>' --json`.
+Để dùng lại khóa qua các phiên, thêm mục `marketing` vào `~/.thrd/settings.json`
+trên máy chạy CLI hoặc MCP. Giữ nguyên các trường OAuth đã có. Thay URL và
+khóa mẫu bằng thông tin trên trang **Kết nối trợ lý**:
+
+```json
+{
+  "marketing": {
+    "url": "https://thrd.example.com",
+    "token": "YOUR_ASSISTANT_TOKEN"
+  }
+}
+```
+
+Giới hạn quyền truy cập tệp cho riêng bạn (`chmod 600 ~/.thrd/settings.json`
+trên Linux và macOS). Không đưa tệp vào Git hoặc gửi khóa qua chat.
+Để ghi đè cấu hình này, đặt cả `THRD_MARKETING_URL` và `THRD_MARKETING_TOKEN`.
+Nếu chỉ đặt một biến, thrd báo lỗi thay vì lấy giá trị còn thiếu từ tệp.
+Bỏ cả hai biến để dùng lại cấu hình trong tệp.
+
+Cả `thrd marketing mcp` qua stdio và `thrd marketing <operation> --input '<JSON object>' --json`
+đều dùng cấu hình trên.
 Khóa tự chọn workspace và tài khoản Threads. Chạy `thrd marketing workspace.status --json`
 hoặc gọi `marketing_workspace_status` không cần tham số để kiểm tra quyền và lấy ID chiến dịch.
 Nếu gửi `workspaceId` hoặc `accountId` tường minh, ID phải đúng với phạm vi của khóa.

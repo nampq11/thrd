@@ -6,7 +6,19 @@ For CLI calls, pass `--json`, check the exit status, and parse stdout only on su
 
 ## Marketing workspace
 
-Open the workspace's assistant connection page to get the service URL and assistant token. Set `THRD_MARKETING_TOKEN` in the CLI or MCP server environment and set `THRD_MARKETING_URL` to the origin shown on the page. The token selects the workspace and Threads account. Start the workspace MCP server with `thrd marketing mcp`. Keep the token out of chat, shared configuration files, and draft content.
+The assistant token selects the workspace and Threads account. If the connection is not configured, ask the user to set the URL and token from the workspace's assistant connection page on the machine running the CLI or `thrd marketing mcp`. Keep the token out of chat, Git, shared files, and drafts.
+
+- Set both `THRD_MARKETING_URL` and `THRD_MARKETING_TOKEN` to override local settings. Setting just one is an error.
+- With both unset, the CLI and MCP use `~/.thrd/settings.json`. Add the `marketing` object alongside any existing OAuth fields. Restrict the file to the current user (`chmod 600 ~/.thrd/settings.json` on POSIX).
+
+```json
+{
+  "marketing": {
+    "url": "https://thrd.example.com",
+    "token": "YOUR_ASSISTANT_TOKEN"
+  }
+}
+```
 
 1. Check the account and its permissions before acting. Use campaign and profile IDs from the workspace for draft creation.
 

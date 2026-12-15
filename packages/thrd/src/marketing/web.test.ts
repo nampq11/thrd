@@ -133,10 +133,20 @@ it.each(['CLI', 'MCP'] as const)(
           form.append('permission', permission);
         const response = await web(`${base}/assistant`, form);
         expect(response.status).toBe(200);
-        return /<pre>(thrd_agent_[\w-]+)<\/pre>/.exec(await response.text())![1];
+        const page = await response.text();
+        const token = /<pre>(thrd_agent_[\w-]+)<\/pre>/.exec(page)![1];
+        expect(page).toContain('~/.thrd/settings.json');
+        expect(page).toContain('"token": "YOUR_ASSISTANT_TOKEN"');
+        expect(page.split(token)).toHaveLength(2);
+        return token;
       };
       const agentToken = await createAgent('Trợ lý thử');
       const workerToken = await createAgent('Worker thử', ['post.publish']);
+      const assistantPage = await (await web(`${base}/assistant`)).text();
+      expect(assistantPage).toContain('~/.thrd/settings.json');
+      expect(assistantPage).toContain('"token": "YOUR_ASSISTANT_TOKEN"');
+      expect(assistantPage).not.toContain(agentToken);
+      expect(assistantPage).not.toContain(workerToken);
       expect((await web(base, { csrf, name: 'Betterwithan' })).status).toBe(303);
       const env = { ...process.env, THRD_MARKETING_URL: origin, THRD_MARKETING_TOKEN: agentToken };
       const cli = async (operation: string, input?: object) => {

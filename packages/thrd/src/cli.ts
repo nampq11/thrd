@@ -136,7 +136,18 @@ async function runMarketingCli(args: string[], client: MarketingClient): Promise
     const commands = marketingOperations
       .map((entry) => `  ${entry.name.padEnd(24)} ${entry.tool.description}`)
       .join('\n');
-    return `Usage: thrd marketing <operation> ${inputFlags}\n       thrd marketing mcp\n       thrd marketing serve\n       thrd marketing worker [--once]\n\n${commands}\n\nSet THRD_MARKETING_URL and THRD_MARKETING_TOKEN. The assistant token selects the workspace and Threads account.`;
+    return `Usage: thrd marketing <operation> ${inputFlags}
+       thrd marketing mcp
+       thrd marketing serve
+       thrd marketing worker [--once]
+
+${commands}
+
+CLI and MCP: the assistant token selects the workspace and Threads account.
+Set both THRD_MARKETING_URL and THRD_MARKETING_TOKEN to override the file.
+Setting only one is an error. Leave both unset to use ~/.thrd/settings.json:
+  {"marketing":{"url":"https://thrd.example.com","token":"YOUR_ASSISTANT_TOKEN"}}
+Keep the file private (chmod 600 on POSIX) and out of Git.`;
   }
   if (!operation) throw new UsageError('Unknown marketing operation.');
 
